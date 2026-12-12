@@ -1,6 +1,8 @@
-<img src="logo.png" alt="Sikill" width="88">
+<p align="center">
+  <img src="logo.png" alt="Sikill" width="176">
+</p>
 
-# Sikill
+<h1 align="center">Sikill</h1>
 
 See which skills [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) loads most often, find installed skills missing from recent sessions, and compare task outcomes with and without a skill. Sikill reads local session logs in your terminal.
 
