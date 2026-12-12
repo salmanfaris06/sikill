@@ -159,7 +159,7 @@ function finishCheck(task: MeasuredTask, check: Check, retry: boolean, msg: Fiel
 // Only retain ancestry and facts needed to match a result. No tool arguments or bodies.
 type Step = { parent: Step | null };
 type Pending = { step: Step } & (
-  | { tool: 'read'; target: Target; task: MeasuredTask | null }
+  | { tool: 'read' | 'skill'; target: Target; task: MeasuredTask | null }
   | { tool: 'bash'; check: Check; task: MeasuredTask; skillCount: number; retry: boolean }
   | { tool: 'activity'; name: string; task: MeasuredTask }
 );
@@ -169,7 +169,7 @@ function descendsFrom(step: Step, ancestor: Step): boolean {
   return false;
 }
 
-export async function parseSession(lines: AsyncIterable<string>, nested: boolean): Promise<Session | null> {
+export async function parseSession(lines: AsyncIterable<string | Fields>, nested: boolean): Promise<Session | null> {
   let session: Session | null = null;
   let start: number | null = null;
   let copiedThrough: string | null = null;
@@ -184,10 +184,10 @@ export async function parseSession(lines: AsyncIterable<string>, nested: boolean
   let damaged = false;
 
   for await (const line of lines) {
-    if (!line.trim()) continue;
+    if (typeof line === 'string' && !line.trim()) continue;
     let entry: Fields;
     try {
-      entry = fields(JSON.parse(line));
+      entry = typeof line === 'string' ? fields(JSON.parse(line)) : line;
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
       damaged = true;
@@ -272,10 +272,12 @@ export async function parseSession(lines: AsyncIterable<string>, nested: boolean
     } else if (msg.role === 'user') {
       if (msg.synthetic || msg.parentIrc || (msg.attribution != null && msg.attribution !== 'user')) continue;
       request = text(msg.content).replace(/\/skill:\S+/g, '');
-    } else if (msg.role === 'assistant') {
-      if (task) {
+    } else if (msg.role === 'assistant' || msg.role === 'toolCalls') {
+      // Standalone tool parts belong to an existing reply, not a second model generation.
+      if (task && msg.role === 'assistant') {
         activity(task, at);
-        const model = typeof msg.model === 'string' && /^[\w][\w./:@+~-]{0,159}$/.test(msg.model) ? msg.model : null;
+        const model = typeof msg.model === 'string' && !/^(?:[a-z]:\/|file:)|:\/\//i.test(msg.model)
+          && /^[\w][\w./:@+~-]{0,159}$/.test(msg.model) ? msg.model : null;
         task.model = !answered || task.model === model ? model : null;
         answered = true;
       }
@@ -290,11 +292,12 @@ export async function parseSession(lines: AsyncIterable<string>, nested: boolean
           continue;
         }
         if (task && typeof block.name === 'string') task.metrics.toolCalls++;
-        if (block.name === 'read') {
-          const file = target(args.path);
+        if (block.name === 'read' || block.name === 'skill') {
+          const file = block.name === 'read' ? target(args.path)
+            : skillName(args.name) ? target(`skill://${args.name}`) : null;
           if (file) {
             if (args.offset != null || args.limit != null) file.partial = true;
-            pending.set(block.id, { step, tool: 'read', target: file, task });
+            pending.set(block.id, { step, tool: block.name, target: file, task });
             continue;
           }
         } else if (task && block.name === 'bash' && !args.name) {
@@ -313,9 +316,10 @@ export async function parseSession(lines: AsyncIterable<string>, nested: boolean
       pending.delete(msg.toolCallId);
       if (call.task) activity(call.task, at);
       if (call.tool === 'activity') continue;
-      if (call.tool === 'read') {
+      if (call.tool !== 'bash') {
         if (msg.isError === true || fields(msg.details).isDirectory) continue;
         load = readSkill(call.target, msg);
+        if (load && call.tool === 'skill') load.via = 'unknown';
         if (!load) damaged = true;
         else if (call.task !== task) {
           damaged = true;

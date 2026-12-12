@@ -326,6 +326,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       names = displayNames(report);
       list = items(report, tab);
       filter(query, refresh ? rows[selected] : undefined);
+      documentWidth = 0;
       chartWidth = 0;
       if (motion && tab === 'o' && !query && chartChanged(previous, report)) {
         frame = 0;

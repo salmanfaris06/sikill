@@ -57,7 +57,7 @@ test('cache excludes private text and keeps local skills and subagents separate 
     // Same file and timestamps, but a legacy parser failed to see the skill.
     const old = new Database(database);
     try {
-      old.run(`UPDATE cache SET stamp = '2:' || substr(stamp, 3), facts = '{"id":"stale"}'`);
+      old.run(`UPDATE cache SET stamp = '3:' || substr(stamp, 3), facts = '{"id":"stale"}'`);
     } finally { old.close(true); }
     expect(await scan(options)).toEqual(first);
     expect(await Bun.file(file).text()).toBe(input);

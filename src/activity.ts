@@ -74,7 +74,7 @@ export function activity(sessions: Session[], from: number, now: number): Activi
     group.summary.sessions++;
     start = Math.min(start, first);
     result.total += loads;
-    result.sessions.push({ id, project, first, last, loads, skills: ranked(skills) });
+    result.sessions.push({ id, agent: session.agent, project, first, last, loads, skills: ranked(skills) });
   }
   result.sessions.sort((a, b) => b.last - a.last);
   for (const { summary, skills } of projects.values()) {

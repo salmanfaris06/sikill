@@ -156,6 +156,24 @@ test('Unobserved counts names once and excludes loads from any source or subagen
   expect(detail).toContain('.agents#lint');
 });
 
+test('Help distinguishes usage mirrors from loaded skills at both terminal sizes', async () => {
+  const sample: Snapshot = {
+    ...data, agents: [
+      { id: 'warp', name: 'Warp', files: 1, sessions: 0, loads: 0, warnings: 0, status: 'usage-only' },
+      { id: 'pi', name: 'Pi', files: 1, sessions: 1, loads: 3, warnings: 0, status: 'observed' },
+    ]
+  };
+  await using ui = await terminal(async (days, project) => buildReport(sample, days, project, at));
+  await ui.waitForFrame(text => text.includes('audit'));
+  for (const [width, height] of [[80, 24], [36, 11]]) {
+    ui.resize(width, height);
+    const help = await ui.frame('?', 'END');
+    expect(help).toContain('warp · usage only');
+    expect(help).toContain('pi · 3 loads');
+    expect(await ui.frame('ESCAPE')).toContain('audit');
+  }
+});
+
 test('the applied period stays distinct from the cursor on a narrow terminal', async () => {
   await using ui = await terminal();
   await ui.waitForFrame(text => text.includes('audit'));

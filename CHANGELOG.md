@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Scan [66 local clients and two provider attributions](README.md#supported-agents) by default. For the previous Oh My Pi scope, run `sikill --agent omp`.
+- Inspect [local evidence](docs/metrics.md#agent-status) with `--agents` or `?` then `End`. Use `--agent` repeatedly or pass comma-separated IDs. [Import a directory](README.md#local-agents-and-imports) with `--sessions` and one agent ID. Without an ID, `--sessions` still reads OMP JSONL.
+- Export scan-wide `agents` alongside the filtered report. Non-OMP session references include the agent ID. Comparisons require the same agent, project, task type and model.
+- Read supported archives and local SQLite histories. The first scan reparses older cached files. Usage-only caches never add skill loads.
+
 ## [0.1.0](https://github.com/salmanfaris06/sikill/releases/tag/v0.1.0) · 2026-12-12
 
 First public release. [Download for Windows x64](https://github.com/salmanfaris06/sikill/releases/download/v0.1.0/sikill.exe) or [get the license notices](https://github.com/salmanfaris06/sikill/releases/download/v0.1.0/sikill-licenses.zip).

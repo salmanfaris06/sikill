@@ -12,7 +12,7 @@ Search [existing issues](https://github.com/salmanfaris06/sikill/issues) first. 
 
 ## Isolate test data
 
-Use the [isolated fixture](docs/development.md#isolate-test-data) for manual scans. Never attach personal transcripts, databases or unredacted output to issues or pull requests.
+Use the [isolated fixture](docs/development.md#isolate-test-data) for manual scans, including `--agents`. For discovery tests, pass a temporary home and explicit environment to `agentSources`, as in [the integration tests](test/multi-agent.test.ts). Never attach personal transcripts, databases or unredacted output to issues or pull requests.
 
 ## Verify the change
 
@@ -20,6 +20,8 @@ Run checks from the repository root after the last edit. For TypeScript changes,
 
 | Change | Evidence required |
 | --- | --- |
+| Agent discovery or attribution | Run `bun test test/agents.test.ts test/multi-agent.test.ts`. Check shared storage with and without `--agent`, duplicate session IDs, usage-only data and an isolated `--sessions` import. Update the [agent table](README.md#supported-agents) when a source changes. |
+| Native transcript or database | Run `bun test test/transcript.test.ts test/formats.test.ts test/databases.test.ts`. Pair a confirmed load with a failed or incomplete example from the same format. Check the timestamp, task metrics and source database integrity. |
 | Parsing or caching | Run `bun test test/parse.test.ts test/scan.test.ts`. When extraction changes, verify that an old cache entry is replaced for an unchanged log. Compare a warm scan with a fresh scan and check that private text stays out of both the cache and report. |
 | Counts or impact | Run `bun test test/report.test.ts test/activity.test.ts`. Calculate expected loads, unique sessions, and tasks separately. For recommendation changes, test both sides of the [decision thresholds](docs/metrics.md#recommendations), including unknown outcomes and non-exact matches. |
 | Terminal | Run `bun test test/tui.test.ts` and the affected view or chart tests. Exercise the changed keys at 80×24 and 36×11 in an interactive terminal. Verify selection, visible counts, and the way back. Redirecting input or output selects JSON instead of the dashboard. |

@@ -4,12 +4,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        Search existing issues first. Use invented examples instead of real OMP transcripts or exports.
+        Search existing issues first. Use invented examples instead of real transcripts, usage caches or exports.
   - type: textarea
     id: problem
     attributes:
       label: What are you trying to find out?
-      description: Describe your current workflow and what Sikill cannot tell you today.
+      description: Describe your workflow and what Sikill cannot tell you. For a new agent, link to its public data format if available.
     validations:
       required: true
   - type: textarea

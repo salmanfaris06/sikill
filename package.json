@@ -1,7 +1,7 @@
 {
   "name": "sikill",
   "version": "0.1.0",
-  "description": "Track skill usage and compare task outcomes in Oh My Pi (OMP) from your terminal.",
+  "description": "Track local skill usage and compare task outcomes across coding agents from your terminal.",
   "type": "module",
   "license": "MIT",
   "bin": {

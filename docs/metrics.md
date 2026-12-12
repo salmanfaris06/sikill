@@ -10,8 +10,25 @@ The dashboard starts with all projects and 30 days. Press `d` for 7, 30 or 90 da
 
 - A 7-day period starts at local midnight six days ago and ends at report time, inclusive. All history removes the lower bound. Future loads never count.
 - A project ID combines the working directory's final name with a hash of its normalized path. Use the full ID to distinguish directories with the same name. JSON `projects` lists projects from the scan, even those without loads in the period.
-- Within the project selection, Sikill uses the first copy of each session ID it encounters. It skips identifiable history copied from a parent session and repeated entry IDs within a session.
-- Sikill treats a session as a subagent if its header says `forkTrigger: "task"` or its file sits at least two directories below the session root. Moving a main log into an archive under its project directory can change its classification.
+- Session IDs are scoped to the agent. OMP keeps its original IDs and uses the first copy in the project selection. Other agents use `agent:id` references. For overlapping stores, Sikill keeps the copy with more verified loads, preferring complete evidence and then more tasks on ties. It skips identifiable copied history and repeated entry IDs.
+- OMP treats logs nested at least two directories below the session root as subagents. Other agents can use dated directories for main sessions. Sikill uses explicit subagent metadata and known child locations instead of applying OMP's depth rule to those agents.
+
+## Agent status
+
+`--agents --json` returns an array. The regular JSON report includes the same array as `agents`. Each entry has `id`, `name`, `status`, `files`, `sessions`, `loads` and `warnings`. These totals include subagents and dates outside the report period. `activity.sessions[].agent` identifies the source of a main session in the selected period.
+
+For example, if a client has one load from last year and one subagent load today, `agents[].loads` is 2. Neither load contributes to the 30-day main chart. A file count is not a session count: multiple archives can represent one session, and a single database can hold many sessions.
+
+| Status | Evidence |
+| --- | --- |
+| `observed` | At least one verified load. |
+| `no-evidence` | A recognized session, but no verified load. |
+| `usage-only` | A local usage mirror or ledger, without a recognized transcript. |
+| `unrecognized` | A matching file without a supported session structure. |
+| `unreadable` | A scan error with no readable source. |
+| `not-found` | No matching local data for this agent. |
+
+A source can have both verified loads and warnings. Check `warnings` even when the status is `observed`. Zero verified loads do not prove the agent used no skills. [Import a transcript](../README.md#local-agents-and-imports) if you have more detailed records.
 
 ## Skill identity and loads
 
@@ -24,7 +41,7 @@ Each accepted load increments one counter in `via`:
 | `command` | A user-attributed `skill-prompt` with a name, path and instructions. Typing `/skill:name` alone does not count. |
 | `read` | A successful `read` of the main instructions through `skill://` or a `SKILL.md` path. The result must match the call on the same branch. The result time is the load time. |
 | `autoload` | A hidden subagent `skill-prompt` with instructions and no user attribution. |
-| `unknown` | A valid prompt whose delivery method is unclear. This is independent of an unknown source. |
+| `unknown` | A valid prompt, an explicit delivery with instructions or a completed skill tool with instructions, without a known delivery method. This is independent of an unknown source. |
 
 An allowlist, a directory listing or a supporting file is not a load. Sikill excludes entries marked out of context and rejects failed, partial, pruned, truncated or conflicting reads.
 
@@ -105,7 +122,7 @@ Top-level `cost` and `durationMs` sum available **whole-session** values for mai
 
 ## Comparisons
 
-Sikill keeps project, task type, model and indicator fixed. Within each cohort it compares tasks with the skill against a baseline without it. A task with no loads can enter a baseline only if it starts in the period and before the session's first recorded load, or if the session has no loads. A later task may still use instructions already in context. No-load tasks do not increase `coverage.tasks`.
+Sikill keeps agent, project, task type, model and indicator fixed. Within each cohort it compares tasks with the skill against a baseline without it. A task with no loads can enter a baseline only if it starts in the period and before the session's first recorded load, or if the session has no loads. A later task may still use instructions already in context. No-load tasks do not increase `coverage.tasks`.
 
 | Comparison | Baseline for B in A+B |
 | --- | --- |
@@ -135,4 +152,6 @@ Both `review` and `improve` appear in Needs review. Open the details and inspect
 
 ## Data gaps
 
-`warnings` covers the entire scan, including files Sikill could not read or recognize. `incompleteSessions` counts distinct main and subagent sessions with an in-period load in the project selection and damaged or ambiguous evidence, such as broken message ancestry. Their verified loads still count. Missing logs, recent installations and unrecorded activity can all leave a skill unobserved.
+`warnings` covers the entire scan, including read failures. An unrecognized file found during discovery can affect the agent's status without adding a warning. `incompleteSessions` counts distinct main and subagent sessions with an in-period load in the project selection and damaged or ambiguous evidence, such as broken message ancestry. Their verified loads still count.
+
+Sikill cannot date a load from a thread's last update alone. It excludes undated loads and skips comparisons for unknown projects. Missing logs, recent installations and unrecorded activity can all leave a skill unobserved.

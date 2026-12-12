@@ -1,0 +1,76 @@
+import { Database } from 'bun:sqlite';
+import { createReadStream } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { Readable } from 'node:stream';
+import { gunzipSync } from 'node:zlib';
+import { digest } from './identity';
+import { parseSession } from './parse';
+import { object } from './records';
+import { parseTranscript } from './transcript';
+
+async function* lines(file: string, signal?: AbortSignal) {
+  let stream: Readable;
+  if (/\.(?:zst|zstd|gz)$/i.test(file)) {
+    const bytes = await Bun.file(file).bytes();
+    signal?.throwIfAborted();
+    let decoded;
+    try { decoded = /\.gz$/i.test(file) ? gunzipSync(bytes) : Bun.zstdDecompressSync(bytes); }
+    catch { throw new SyntaxError('Invalid compressed transcript.'); }
+    stream = Readable.from([decoded]);
+  } else stream = createReadStream(file, { encoding: 'utf8', signal });
+  try {
+    for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
+      signal?.throwIfAborted();
+      if (line.trim()) yield line;
+    }
+  } finally { stream.destroy(); }
+}
+
+async function* records(file: string, signal?: AbortSignal) {
+  if (/\.(?:json|chat)$/i.test(file)) {
+    const data: unknown = await Bun.file(file).json();
+    if (Array.isArray(data)) { yield* data; return; }
+    const row = object(data);
+    if (Array.isArray(row.messages)) {
+      yield {
+        type: 'session', id: row.sessionId ?? row.session_id ?? row.id, cwd: row.cwd ?? row.workspace_root ?? row.working_dir,
+        provider: row.provider_key ?? row.provider,
+        timestamp: row.startTime ?? row.timestamp ?? row.createdAt, model: row.model
+      };
+      yield* row.messages;
+    } else yield row;
+    return;
+  }
+  for await (const line of lines(file, signal)) {
+    try { yield JSON.parse(line); }
+    catch (error) { if (!(error instanceof SyntaxError)) throw error; yield null; }
+  }
+}
+
+// Usage mirrors have no instruction bodies. Verify that a local record is readable without
+// promoting arbitrary strings, model names or file names to skill evidence.
+export async function usageAvailable(file: string, signal?: AbortSignal) {
+  if (/\.(?:db|sqlite3?)$/i.test(file)) {
+    const db = new Database(file, { readonly: true });
+    try { return !!db.query("SELECT 1 FROM sqlite_schema WHERE type = 'table' LIMIT 1").get(); }
+    finally { db.close(); }
+  }
+  if (/\.(?:csv|log)$/i.test(file)) {
+    for await (const line of lines(file, signal)) return !/\.csv$/i.test(file) || /(?:model|tokens)/i.test(line);
+    return false;
+  }
+  for await (const row of records(file, signal)) {
+    if (row === null) throw new SyntaxError('Invalid usage record.');
+    if (row && typeof row === 'object') return true;
+  }
+  return false;
+}
+
+export async function fileSession(agent: string, file: string, nested: boolean, signal?: AbortSignal, portable = false, journal?: string) {
+  if (!portable && agent === 'omp' && /\.jsonl$/i.test(file)) return parseSession(lines(file, signal), nested);
+  async function* transcript() {
+    yield* records(file, signal);
+    if (journal) yield* records(journal, signal);
+  }
+  return parseTranscript(agent, transcript(), digest(file).slice(0, 24), nested, signal);
+}

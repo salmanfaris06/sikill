@@ -1,14 +1,17 @@
 import { Database } from 'bun:sqlite';
-import { createReadStream } from 'node:fs';
 import { mkdir, readdir, realpath, stat } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
-import { digest, skillName, sourceKey } from './identity';
-import type { Session, Snapshot } from './model';
-import { parseSession } from './parse';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { digest, projectKey, skillName, sourceKey } from './identity';
+import { object } from './records';
+import type { AgentStatus, Session, Snapshot } from './model';
+import type { AgentCatalog, Source } from './agents';
+import { databaseSessions } from './databases';
+import { fileSession, usageAvailable } from './files';
 
 export type ScanOptions = {
-  sessions: string;
+  sessions: string | AgentCatalog;
+  explicit?: boolean;
+  filter?: ReadonlySet<string>;
   database: string;
   roots: { dir: string; project: string | null; optional?: boolean }[];
 };
@@ -66,9 +69,20 @@ async function inventory(roots: ScanOptions['roots'], snapshot: Snapshot, signal
 
 export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<Snapshot> {
   signal?.throwIfAborted();
-  const snapshot: Snapshot = { sessions: [], inventory: [], warnings: 0 };
-  const root = resolve(options.sessions);
-  const scope = digest(root);
+  const explicit = typeof options.sessions === 'string' || options.explicit;
+  const database = resolve(options.database);
+  const catalog: AgentCatalog = typeof options.sessions === 'string'
+    ? { omp: { name: 'Oh My Pi', sources: [{ dir: options.sessions, pattern: /\.jsonl$/i }] } } : options.sessions;
+  const agents = new Map<string, AgentStatus>();
+  for (const [id, { name }] of Object.entries(catalog)) {
+    agents.set(id, { id, name, files: 0, sessions: 0, loads: 0, warnings: 0, status: 'not-found' });
+  }
+  const selected = [...agents.values()].filter(agent => !options.filter || options.filter.has(agent.id));
+  const snapshot: Snapshot = { sessions: [], inventory: [], warnings: 0, agents: selected };
+  const scanned = new Set<string>();
+  const scopes = new Set<string>();
+  const seen = new Map<string, number>();
+  const legacy = new Map<string, Session>();
   await mkdir(dirname(options.database), { recursive: true, mode: 0o700 });
   const db = new Database(options.database, { create: true });
   try {
@@ -76,66 +90,195 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
       CREATE TABLE IF NOT EXISTS cache (
         scope TEXT, file TEXT, stamp TEXT, facts TEXT NOT NULL, PRIMARY KEY(scope, file)
       ) WITHOUT ROWID`);
-    const previous = new Map(db.query<{ file: string; stamp: string }, [string]>(
-      'SELECT file, stamp FROM cache WHERE scope = ?').all(scope).map(row => [row.file, row.stamp]));
+    const list = db.query<{ file: string; stamp: string }, [string]>('SELECT file, stamp FROM cache WHERE scope = ?');
     const get = db.query<{ facts: string }, [string, string]>('SELECT facts FROM cache WHERE scope = ? AND file = ?');
     const save = db.prepare('INSERT OR REPLACE INTO cache VALUES (?, ?, ?, ?)');
     const discard = db.prepare('DELETE FROM cache WHERE scope = ? AND file = ?');
-    let complete = true;
+    function warn(agent: AgentStatus) {
+      agent.warnings++;
+      snapshot.warnings++;
+    }
 
-    async function visit(dir: string, depth: number) {
-      let entries;
-      try {
-        entries = await readdir(dir, { withFileTypes: true });
-      } catch (error) {
-        if (!ioError(error)) throw error;
-        complete = false;
-        if (depth === 0 && error.code !== 'ENOENT') throw new Error('Cannot read the session directory. Check --sessions and read permissions.');
-        snapshot.warnings++;
+    function include(owner: AgentStatus, session: Session) {
+      const index = seen.get(session.id);
+      if (index !== undefined) {
+        // OMP resolves copies after project filtering. A native store and its mirror can
+        // differ in detail; pick one complete source, never add their counts together.
+        if (owner.id === 'omp') snapshot.sessions.push(session);
+        else {
+          const old = snapshot.sessions[index];
+          if (session.loads.length > old.loads.length || (session.loads.length === old.loads.length
+            && (old.incomplete && !session.incomplete || old.incomplete === session.incomplete && session.tasks.length > old.tasks.length))) {
+            owner.loads += session.loads.length - old.loads.length;
+            snapshot.sessions[index] = session;
+          }
+        }
         return;
       }
-      for (const entry of entries) {
-        signal?.throwIfAborted();
-        const file = join(dir, entry.name);
-        if (entry.isDirectory()) { await visit(file, depth + 1); continue; }
-        if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue;
-        const key = digest(file);
-        const oldStamp = previous.get(key);
-        previous.delete(key);
-        try {
-          const info = await stat(file, { bigint: true });
-          // Invalidate cached facts when the extraction rules change, not just the file.
-          const stamp = `3:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
-          const cached = stamp === oldStamp ? get.get(scope, key) : null;
-          if (cached) {
-            snapshot.sessions.push(JSON.parse(cached.facts));
-            continue;
-          }
-          const stream = createReadStream(file, { encoding: 'utf8', signal });
-          let session: Session | null;
-          try {
-            session = await parseSession(createInterface({ input: stream, crlfDelay: Infinity }), depth >= 2);
-          } finally {
-            stream.destroy();
-          }
-          if (!session) {
-            snapshot.warnings++;
-            discard.run(scope, key);
-            continue;
-          }
-          snapshot.sessions.push(session);
-          save.run(scope, key, stamp, JSON.stringify(session));
-        } catch (error) {
-          if (!ioError(error)) throw error;
-          snapshot.warnings++;
-        }
+      seen.set(session.id, snapshot.sessions.length);
+      snapshot.sessions.push(session);
+      owner.sessions++;
+      owner.loads += session.loads.length;
+    }
+
+    async function crushRegistry(agent: AgentStatus, file: string) {
+      const { projects } = object(await Bun.file(file).json());
+      if (!Array.isArray(projects)) throw new SyntaxError('Invalid Crush registry.');
+      for (const item of projects) {
+        const { path, data_dir } = object(item);
+        if (typeof path !== 'string' || !isAbsolute(path) || typeof data_dir !== 'string' || !data_dir.trim()) continue;
+        // Restrict registry discovery to a single local database per project, never a tree.
+        if ([path, data_dir].some(value => /^[\\/]{2}|[\x00-\x1f]|(?:^|[\\/])\.\.(?:[\\/]|$)/.test(value))) continue;
+        await walk(agent, { dir: resolve(path, data_dir), recursive: false, pattern: /^crush\.db$/i }, projectKey(path));
       }
     }
-    await visit(root, 0);
-    signal?.throwIfAborted();
-    if (complete && previous.size) db.transaction(() => {
-      for (const key of previous.keys()) discard.run(scope, key);
-    })();
+
+    async function walk(agent: AgentStatus, source: Source, project?: string) {
+      if (source.usageOnly && options.filter && !options.filter.has(agent.id)) return;
+      const root = resolve(source.dir);
+      const portable = !!options.explicit && typeof options.sessions !== 'string';
+      const parts = !explicit && agent.id === 'opencode' && /[\\/]storage[\\/](?:part|message)$/i.test(root);
+      const client = source.format === 'codex' ? 'codex' : agent.id;
+      const scope = digest(client === 'omp' && !portable ? root : `${client}:${root}:${source.pattern}`);
+      if (scopes.has(scope)) return;
+      scopes.add(scope);
+      const previous = new Map(list.all(scope).map(row => [row.file, row.stamp]));
+      let complete = true;
+
+      async function visit(dir: string, prefix: string, depth: number) {
+        signal?.throwIfAborted();
+        let entries;
+        try {
+          entries = await readdir(dir, { withFileTypes: true });
+        } catch (error) {
+          if (!ioError(error)) throw error;
+          complete = false;
+          if (!depth && !explicit && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return;
+          if (!depth && explicit && error.code !== 'ENOENT') throw new Error('Cannot read the session directory. Check --sessions and read permissions.');
+          warn(agent);
+          return;
+        }
+        const siblings = agent.id === 'jcode' ? new Set(entries.filter(e => e.isFile()).map(e => e.name)) : undefined;
+        for (const entry of entries) {
+          signal?.throwIfAborted();
+          const name = prefix + entry.name;
+          const file = join(dir, entry.name);
+          if (entry.isDirectory()) {
+            if (source.recursive !== false && depth < (source.maxDepth ?? Infinity)) await visit(file, `${name}/`, depth + 1);
+            continue;
+          }
+          if (!entry.isFile() || !source.pattern.test(name) || file === database) continue;
+          if (siblings && /\.journal\.jsonl$/i.test(name) && siblings.has(entry.name.replace(/\.journal\.jsonl$/i, '.json'))) continue;
+          const sidecar = siblings && /\.json$/i.test(name) ? entry.name.replace(/\.json$/i, '.journal.jsonl') : undefined;
+          const journal = sidecar && siblings?.has(sidecar) ? join(dir, sidecar) : undefined;
+          const sqlite = /\.(?:db|sqlite3?)$/i.test(file);
+          // MiMo's two clients select disjoint rows from the same database.
+          const physical = sqlite && agent.id === 'micode-desktop' ? `desktop:${file}` : file;
+          if (scanned.has(physical)) continue;
+          scanned.add(physical);
+          const key = digest(file);
+          const oldStamp = previous.get(key);
+          previous.delete(key);
+          try {
+            let sessions: Session[];
+            if (source.format === 'crush-registry' && !explicit) {
+              await crushRegistry(agent, file);
+              continue;
+            }
+            if (source.format === 'indexeddb') {
+              // Never treat LevelDB byte fragments, deleted keys or stale values as delivered skills.
+              const current = (await Bun.file(file).slice(0, 128).text()).trim();
+              if (!/^MANIFEST-\d+$/.test(current) || !entries.some(e => e.isFile() && e.name === current)) {
+                throw new SyntaxError('Invalid IndexedDB manifest.');
+              }
+              agent.files++;
+              if (agent.status === 'not-found') agent.status = 'unrecognized';
+              continue;
+            }
+            if (source.usageOnly || /\.csv$/i.test(file)) {
+              if (await usageAvailable(file, signal)) {
+                agent.files++;
+                if (agent.status === 'not-found') agent.status = 'usage-only';
+              }
+              continue;
+            }
+            if (sqlite) {
+              // A live WAL may change without changing the database stamp. Always read a fresh snapshot.
+              sessions = await databaseSessions(agent.id, file, signal);
+            } else {
+              const info = await stat(file, { bigint: true });
+              const nested = !!source.nested || (agent.id === 'omp' && depth >= 2) || /(?:^|\/)subagents?\//i.test(name);
+              let stamp = `4:${info.size}:${info.mtimeNs}:${info.ctimeNs}:${Number(nested)}`;
+              if (journal) {
+                const side = await stat(journal, { bigint: true });
+                stamp += `:${side.size}:${side.mtimeNs}:${side.ctimeNs}`;
+              }
+              const cached = stamp === oldStamp ? get.get(scope, key) : null;
+              const session: Session | null = cached ? JSON.parse(cached.facts) : await fileSession(client, file, nested, signal, portable, journal);
+              if (!session) {
+                discard.run(scope, key);
+                agent.files++;
+                agent.status = 'unrecognized';
+                if (agent.id === 'omp' || explicit) warn(agent);
+                continue;
+              }
+              if (!cached) save.run(scope, key, stamp, JSON.stringify(session));
+              sessions = [session];
+            }
+            if (!sessions.length) {
+              if (agent.id === 'micode' || agent.id === 'micode-desktop') continue;
+              agent.files++;
+              agent.status = 'unrecognized';
+              continue;
+            }
+            let counted = false;
+            for (const session of sessions) {
+              const id = explicit ? agent.id : session.agent ?? client;
+              const owner = agents.get(id);
+              if (!owner || (options.filter && !options.filter.has(id))) continue;
+              if (!counted) { owner.files += journal ? 2 : 1; counted = true; }
+              if (project && session.project === '?') session.project = project;
+              session.agent = id;
+              if (id !== 'omp') session.id = `${id}:${session.id}`;
+              if (parts) {
+                // Legacy OpenCode stores one part per file. These fragments cannot establish
+                // task boundaries; combine loads only, and prefer a migrated database session.
+                const previous = legacy.get(session.id);
+                if (previous) {
+                  previous.loads.push(...session.loads);
+                  if (previous.project === '?') previous.project = session.project;
+                } else {
+                  session.tasks = [];
+                  legacy.set(session.id, session);
+                }
+                continue;
+              }
+              include(owner, session);
+            }
+          } catch (error) {
+            signal?.throwIfAborted();
+            if (!(error instanceof SyntaxError) && !ioError(error) && !(error instanceof Error && error.name === 'SQLiteError')) throw error;
+            warn(agent);
+          }
+        }
+      }
+      await visit(root, '', 0);
+      signal?.throwIfAborted();
+      if (complete && previous.size) db.transaction(() => {
+        for (const key of previous.keys()) discard.run(scope, key);
+      })();
+    }
+    for (const [id, definition] of Object.entries(catalog)) {
+      for (const source of definition.sources) await walk(agents.get(id)!, source);
+    }
+    for (const session of legacy.values()) {
+      session.loads.sort((a, b) => a.at - b.at);
+      include(agents.get(session.agent!)!, session);
+    }
+    for (const agent of agents.values()) {
+      if (agent.sessions) agent.status = agent.loads ? 'observed' : 'no-evidence';
+      else if (agent.warnings && !agent.files) agent.status = 'unreadable';
+    }
   } finally {
     db.close(true);
   }

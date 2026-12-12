@@ -205,11 +205,21 @@ export function helpLines(report: Report, width: number, motion: boolean): Line[
   add('Unobserved lists each installed skill once. A load from any source, including a subagent, removes that name from the list.');
   add('A load does not prove that the agent followed a skill or that it affected the outcome. Tab 4 requires an exact match.');
   add('Impact: press i, select a skill and press Enter for coverage, outcomes, task metrics and recommendations. Tabs 5–7 show evidence for pairs and combinations.');
-  add('Exploratory comparisons match project, task type and model. Other skills may differ. Only exact matches can trigger a review.');
+  add('Exploratory comparisons match agent, project, task type and model. Other skills may differ. Only exact matches can trigger a review.');
   add('');
   add(`◷ ${totals(report)}`, 'highlight');
   add('Duration and estimated cost cover entire main sessions with a task or load in this period. They are not per-skill costs.');
   const issues = report.warnings || report.incompleteSessions;
   add(`${issues ? '!' : '✓'} Scan warnings across all projects and periods: ${report.warnings}. Incomplete sessions with matching loads (including subagents): ${report.incompleteSessions}.`, issues ? 'warning' : 'muted');
+  if (report.agents) {
+    add('');
+    add('Local agents · all history', 'accent');
+    add('Run sikill --agents for all sources. Use --agent ID to filter the scan.', 'muted');
+    const found = report.agents.filter(agent => agent.status !== 'not-found');
+    if (!found.length) add('No local data found. Use --sessions to import a transcript.');
+    for (const agent of found) {
+      add(`${agent.id} · ${agent.status === 'observed' ? `${agent.loads} loads` : agent.status.replace('-', ' ')}`);
+    }
+  }
   return lines;
 }

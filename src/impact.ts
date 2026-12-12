@@ -54,6 +54,7 @@ export function recordImpact(row: Row, task: Task, incomplete: boolean, comparab
 // Each group contains disjoint tasks for one exact skill set in the same cohort.
 // Subtract all sets containing the skill, including those with different companions.
 type CohortGroup = {
+  agent?: string;
   members: Row[];
   project: string;
   kind: string;
@@ -84,14 +85,14 @@ export function explore(groups: Map<string, CohortGroup>) {
       for (const [indicator, count] of group.counts) merge(counts, indicator, count);
     }
   }
-  const { project, model, kind } = groups.values().next().value!;
+  const { agent, project, model, kind } = groups.values().next().value!;
   for (const [row, counts] of bySkill) {
     for (const [indicator, withSkill] of counts) {
       const all = total.get(indicator)!;
       const baseline = { known: all.known - withSkill.known, bad: all.bad - withSkill.bad };
       if (!baseline.known) continue;
       const delta = 100 * (withSkill.bad * baseline.known - baseline.bad * withSkill.known) / (withSkill.known * baseline.known);
-      row.impact!.exploratory.push({ project, model, kind, indicator, withSkill, baseline, delta });
+      row.impact!.exploratory.push({ agent, project, model, kind, indicator, withSkill, baseline, delta });
     }
   }
 }

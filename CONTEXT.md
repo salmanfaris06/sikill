@@ -1,6 +1,16 @@
 # Sikill glossary
 
-Sikill measures skill usage and task outcomes in local Oh My Pi (OMP) history. See the [metrics reference](docs/metrics.md) for counting rules, examples and report fields.
+Sikill measures skill usage and task outcomes in local coding agent history. See the [metrics reference](docs/metrics.md) for counting rules, examples and report fields.
+
+## Agents and history
+
+**Agent ID**: The identifier used by `--agent` and JSON. It names a client or a [provider attribution](README.md#shared-stores). It does not identify a person or a subagent.
+
+**Discovery**: Finding history in known local stores. An **import** replaces discovery with a directory supplied through `--sessions`.
+
+**Transcript**: An ordered record of events in a conversation. A **usage mirror** records activity such as token totals without the instructions needed to establish a **load**.
+
+**Agent status**: The [evidence available](docs/metrics.md#agent-status) across the entire scan. The dashboard's period and project filters do not change it.
 
 ## Skills and sessions
 
@@ -10,9 +20,9 @@ Sikill measures skill usage and task outcomes in local Oh My Pi (OMP) history. S
 
 **Inventory**: The skills Sikill finds in the configured directories at scan time. It does not describe what was available in an earlier **session**.
 
-**Project**: The working directory recorded at the start of a **session**. Different working directories in one repository can count as different projects.
+**Project**: The working directory associated with a **session**. Different working directories in one repository can count as different projects. `?` means the directory is unknown.
 
-**Session**: An OMP conversation with a distinct session ID. A main session and a delegated subagent session count separately.
+**Session**: A conversation with an ID distinct within its agent. A main session and a delegated subagent session count separately.
 
 **Load**: An event that shows skill instructions entered the conversation context. It does not show that the agent followed them.
 
@@ -38,7 +48,7 @@ Sikill measures skill usage and task outcomes in local Oh My Pi (OMP) history. S
 
 **Companion**: Another **skill** loaded in the same **task** as the skill under assessment.
 
-**Cohort**: Tasks grouped by the same **project**, task type and model.
+**Cohort**: Tasks grouped by the same agent, **project**, task type and model.
 
 **Baseline**: The tasks in a **cohort** without an observed load of the skill under assessment. Which **companions** qualify depends on the comparison.
 

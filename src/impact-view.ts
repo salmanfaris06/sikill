@@ -103,7 +103,7 @@ const matches = { exact: 'Exact', similar: 'Similar', unmatched: 'No match' };
 function comparison(c: Comparison | Exploratory, add: AddLine) {
   const match = 'match' in c ? matches[c.match] : 'Exploratory';
   const review = 'review' in c && c.review;
-  add(`${review ? '! Needs review · ' : ''}${match} · ${indicators[c.indicator]} · ${c.project} · ${kinds[c.kind] ?? c.kind} · ${c.model}`,
+  add(`${review ? '! Needs review · ' : ''}${match} · ${indicators[c.indicator]} · ${c.project} · ${kinds[c.kind] ?? c.kind} · ${c.model} · ${c.agent ?? 'omp'}`,
     review ? 'warning' : 'accent');
   if ('match' in c) {
     add(`Companion skills: ${skillList(c.companions)}`);
@@ -138,11 +138,11 @@ export function impactDetails(row: Row, width: number): Line[] {
   add(reasons[recommendation]);
   add('');
   outcomes(data, add);
-  add(`Tasks eligible for grouping by project, model and task type: ${data.eligible}`);
+  add(`Tasks eligible for grouping by agent, project, model and task type: ${data.eligible}`);
   metrics(data, add);
   add('');
   add('⇄ Adverse outcome comparisons', 'accent');
-  add('The project, model and task type match. Difference = rate with skill minus rate without skill. This does not prove causation.', 'muted');
+  add('The agent, project, model and task type match. Difference = rate with skill minus rate without skill. This does not prove causation.', 'muted');
   add('◇ Exploratory · companion skills may differ', 'highlight');
   add('Other skills may affect the outcome. These comparisons do not affect the recommendation.', 'muted');
   if (!data.exploratory.length) add('No indicator has measurements in both groups.');

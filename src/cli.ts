@@ -2,18 +2,22 @@
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { agentSources, type AgentCatalog } from './agents';
 import { projectKey } from './identity';
 import type { GetReport, Snapshot } from './model';
 import { buildReport } from './report';
 import { scan, type ScanOptions } from './scan';
 import { runTui } from './tui';
 
-const help = `Sikill · Local OMP skill usage and task outcomes
+const help = `Sikill · Local skill usage and task outcomes
 
-  sikill [--sessions DIR] [--skills DIR ...] [--db FILE] [--json] [--no-motion]
+  sikill [--agent ID ...] [--sessions DIR] [--skills DIR ...] [--db FILE]
+         [--agents] [--json] [--no-motion]
 
-  --sessions DIR  OMP session logs (JSONL). Defaults to $PI_CODING_AGENT_DIR/sessions
-                  or ~/.omp/agent/sessions.
+  --agent ID      Scan one agent. Repeat or separate IDs with commas. Default: all.
+  --agents        List agent IDs and local evidence across all history, then exit.
+  --sessions DIR  Only import transcripts from DIR. Use one --agent ID to label
+                  the import. Without --agent, read OMP JSONL as before.
   --skills DIR    Replace the default inventory with a directory of */SKILL.md files.
                   Repeat this option to scan multiple directories.
   --db FILE       Metrics cache. Defaults to ~/.sikill/stats.sqlite.
@@ -33,6 +37,7 @@ async function main() {
     options: {
       help: { type: 'boolean', short: 'h' }, json: { type: 'boolean' },
       'no-motion': { type: 'boolean' },
+      agent: { type: 'string', multiple: true }, agents: { type: 'boolean' },
       sessions: { type: 'string' }, db: { type: 'string' }, skills: { type: 'string', multiple: true },
     },
   });
@@ -40,17 +45,45 @@ async function main() {
   const home = homedir();
   const agent = process.env.PI_CODING_AGENT_DIR || join(home, '.omp', 'agent');
   const cwd = process.cwd();
-  const providers = ['.agents', '.claude', '.codex', '.opencode'];
-  const global = [join(agent, 'skills'), join(agent, 'managed-skills'),
+  const catalog = agentSources(home, cwd, process.env, process.platform);
+  const ids = new Set(values.agent?.flatMap(value => value.split(',').map(id => id.trim().toLowerCase())));
+  for (const id of ids) {
+    if (!Object.hasOwn(catalog, id)) throw new Error('Unknown agent. Use --agents to list valid IDs.');
+  }
+  let sessions: AgentCatalog | string = catalog;
+  if (values.sessions !== undefined) {
+    if (!values.sessions.trim() || ids.size > 1) throw new Error('Use --sessions DIR with at most one --agent ID.');
+    const [id] = ids;
+    sessions = !id ? values.sessions : {
+      [id]: { name: catalog[id].name, sources: [{ dir: values.sessions, pattern: /\.(?:json|chat|(?:jsonl|ndjson)(?:\.(?:zst|zstd|gz))?|db|sqlite3?)$/i }] },
+    };
+  } else if (ids.size && !ids.has('synthetic')) {
+    sessions = Object.fromEntries(Object.entries(catalog).filter(([id]) => ids.has(id)));
+  }
+
+  const providers = ['.agents', '.claude', '.codex', '.opencode', '.gemini', '.copilot', '.cursor', '.kiro', '.roo', '.cline', '.kimi', '.qwen'];
+  const global = [join(agent, 'skills'), join(agent, 'managed-skills'), join(home, '.pi', 'agent', 'skills'),
   ...providers.map(p => join(home, p, 'skills')), join(home, '.config', 'opencode', 'skills')];
   const options: ScanOptions = {
-    sessions: values.sessions ?? join(agent, 'sessions'),
+    sessions, explicit: values.sessions !== undefined, filter: ids.size ? ids : undefined,
     database: values.db ?? join(home, '.sikill', 'stats.sqlite'),
     roots: values.skills?.map(dir => ({ dir: resolve(dir), project: null })) ?? [
       ...global.map(dir => ({ dir, project: null, optional: true })),
       ...['.omp', ...providers].map(p => ({ dir: join(cwd, p, 'skills'), project: projectKey(cwd), optional: true })),
     ],
   };
+  if (values.agents) {
+    const { agents } = await scan({ ...options, roots: [] });
+    if (values.json) console.log(JSON.stringify(agents, null, 2));
+    else {
+      console.log('Agent ID              Local evidence    Sessions   Loads   All history, including subagents');
+      for (const row of agents!) {
+        const counts = row.sessions ? `${String(row.sessions).padStart(8)}${String(row.loads).padStart(8)}` : '       -       -';
+        console.log(`${row.id.padEnd(22)}${row.status.padEnd(16)}${counts}   ${row.name}`);
+      }
+    }
+    return;
+  }
   let data: Snapshot | undefined;
   const getReport: GetReport = async (days, project, refresh, signal) => {
     if (refresh || !data) data = await scan(options, signal);
@@ -65,6 +98,8 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error('Sikill:', error instanceof Error ? error.message : 'Could not open the report.');
+  const message = error instanceof Error ? error.message : '';
+  const safe = /^(Unknown agent\.|Use --sessions |Cannot read the session directory\.)/.test(message);
+  console.error('Sikill:', safe ? message : 'Could not open the report. Check --help, input paths and permissions.');
   process.exitCode = 1;
 });

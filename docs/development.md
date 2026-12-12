@@ -1,6 +1,6 @@
 # Run Sikill with sample data
 
-Use this walkthrough to reproduce a report without reading personal OMP history. It creates one session, one loaded skill and one installed skill with no loads.
+Reproduce a report without reading personal agent history. The example creates one session, one loaded skill and one installed skill with no loads. It checks both the default OMP import and a named client.
 
 ## Set up a checkout
 
@@ -10,7 +10,7 @@ Install [Bun](https://bun.sh/) and Git. For a first checkout, follow the [source
 bun run start --help
 ```
 
-The help screen should list `--sessions`, `--skills` and `--db`. You don't need a compiled executable to work on the source.
+The help screen should list `--agent`, `--agents`, `--sessions`, `--skills` and `--db`. Unlike `--help`, `--agents` reads local history. Run it with the isolated inputs below.
 
 ## Isolate test data
 
@@ -43,9 +43,23 @@ $report.unused | Select-Object name
 
 Expect `audit` with one session and one load. Only `format` should be in `unused`. There is no measured outcome. Run the export again with the same `$inputs` to exercise [cache reuse](architecture.md#cache-and-refresh).
 
+## Check a named import
+
+Keep the same PowerShell window open. The example below labels the same synthetic events as a Warp import. It checks the import path, not Warp's native usage cache.
+
+```powershell
+$named = @('--agent', 'warp') + $inputs
+$agents = bun run start @named --agents --json | ConvertFrom-Json
+$import = bun run start @named --json | ConvertFrom-Json
+$agents | Select-Object id, status, sessions, loads
+$import.main[0].refs
+```
+
+Expect `warp`, `observed`, one session, one load and the reference `warp:demo`. The original `$report.main[0].refs` stays `demo`. Each run reads only the selected directory. For an agent-neutral event format, see [portable imports](../README.md#local-agents-and-imports).
+
 ## Inspect the dashboard
 
-In the same PowerShell window, run `bun run start @inputs` without a pipe. Press `3` and check that **Unobserved** shows `format`. Press `i` to inspect the evidence for `audit`, then `q` to quit. Piping output selects JSON instead of the dashboard.
+Run `bun run start @named` without a pipe. Press `?` then `End` to see `warp` under **Local agents**. Press `Esc` to return. Press `3` and check that **Unobserved** shows `format`. Press `i` to inspect the evidence for `audit`, then `q` to quit. Piping output selects JSON instead of the dashboard.
 
 After closing Sikill, remove the temporary directory created above:
 
@@ -53,4 +67,10 @@ After closing Sikill, remove the temporary directory created above:
 Remove-Item -LiteralPath $demo -Recurse
 ```
 
-For an automated regression case, use the temporary directory pattern in [the scan tests](../test/scan.test.ts) or the in-memory renderer in [the terminal tests](../test/tui.test.ts). Choose checks from the [verification table](../CONTRIBUTING.md#verify-the-change). For a distributable build, follow the [release procedure](release.md).
+## Test an agent adapter
+
+1. Reproduce the client's directory layout under a temporary home. Check the [registry tests](../test/agents.test.ts) for platform-specific paths. Use a synthetic database or transcript with the native record structure.
+2. Run discovery and an explicit import separately. A portable `skill_loaded` event tests the shared format, not the native reader. Include an unsuccessful or partial result and verify it contributes no load.
+3. Repeat the scan with a warm cache. Compare the agent ID, project, session references and load timestamps. Check that neither the cache nor the report contains the test prompt, absolute paths or tool output.
+
+Use the temporary directory pattern in [the integration tests](../test/multi-agent.test.ts) or the in-memory renderer in [the terminal tests](../test/tui.test.ts). Choose checks from the [verification table](../CONTRIBUTING.md#verify-the-change). For a distributable build, follow the [release procedure](release.md).

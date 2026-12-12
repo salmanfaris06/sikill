@@ -18,6 +18,7 @@ function newRow({ name, source }: Skill): Row {
 }
 
 type Group = {
+  agent?: string;
   members: Row[];
   project: string;
   kind: string;
@@ -63,7 +64,7 @@ function compare(row: Row, group: Group, baseline: Group | undefined, match: Com
     const difference = a.bad * b.known - b.bad * a.known;
     const denominator = a.known * b.known;
     const result: Comparison = {
-      match, companions, controlSkills,
+      match, companions, controlSkills, agent: group.agent,
       project: group.project, model: group.model, kind: group.kind, indicator,
       withSkill: a, baseline: b, delta: denominator ? 100 * difference / denominator : null,
       review: match === 'exact' && a.known >= 10 && b.known >= 10 && 5 * difference >= denominator,
@@ -71,7 +72,7 @@ function compare(row: Row, group: Group, baseline: Group | undefined, match: Com
     row.comparisons.push(result);
     if (combination && result.delta !== null) {
       (combination.contrasts ??= []).push({
-        omitted: { name: row.name, source: row.source },
+        omitted: { name: row.name, source: row.source }, agent: group.agent,
         project: group.project, kind: group.kind, model: group.model, indicator,
         withSkill: { known: a.known, bad: a.bad }, baseline: { known: b.known, bad: b.bad }, delta: result.delta,
       });
@@ -227,7 +228,7 @@ export function buildReport(snapshot: Snapshot, days: Days, project: string | nu
         }
       }
       if (!comparable) continue;
-      const key = JSON.stringify([session.project, kind, model]);
+      const key = JSON.stringify([session.agent ?? 'omp', session.project, kind, model]);
       let cohort = cohorts.get(key);
       if (!cohort) {
         cohort = new Map();
@@ -236,7 +237,7 @@ export function buildReport(snapshot: Snapshot, days: Days, project: string | nu
       const set = signature(members);
       let group = cohort.get(set);
       if (!group) {
-        group = { members, project: session.project, kind, model, size: 0, counts: new Map() };
+        group = { members, agent: session.agent, project: session.project, kind, model, size: 0, counts: new Map() };
         cohort.set(set, group);
       }
       record(group, task, session.id);
@@ -251,6 +252,7 @@ export function buildReport(snapshot: Snapshot, days: Days, project: string | nu
   const unused = snapshot.inventory.filter(skill =>
     (!project || !skill.project || project === skill.project) && !observed.has(skill.source === '?' ? identity(skill) : skill.source));
   return {
+    agents: snapshot.agents,
     main: rank(main), mainSessions, coverage, pairs: frequent(pairs), combinations: frequent(combinations),
     subagents: rank(subagents), projects: [...projects].sort(),
     activity: activity(selected, from, now), incompleteSessions, unused, warnings: snapshot.warnings, durationMs, cost

@@ -32,12 +32,15 @@ Use the [tab icons](src/chrome.ts) consistently across navigation and headings. 
 - Measure display cells. Use `clip`, `wrap` and `cell` in [view.ts](src/view.ts) to handle wide characters and remove terminal controls from user text. Align numeric columns on the right.
 - Use [displayNames](src/dashboard.ts) for lists. Keep a distinguishing suffix when project or source labels collide. Keep full identifiers in details and filter values. **Unobserved** groups by name; its details list the sources.
 - Label a missing measurement as unknown or unavailable. A zero means Sikill measured a zero. See [metric definitions](docs/metrics.md).
+- Keep the agent ID visible in comparisons. Preserve the agent prefix in session references. A skill's source identifies its instruction file, not the agent that read it.
 
 ## Interaction and states
 
 Navigation responds immediately. `Enter` opens the selected row or applies a filter. `Esc` cancels a pending search or picker and returns from details. Use the [shortcut table](README.md#keyboard-shortcuts) for the full key map.
 
 Distinguish no activity, no search matches and insufficient evidence. Name the next useful action. During a scan, show the requested scope. After a failure, `r` retries it; `Esc` can return to the previous report when one exists.
+
+`?` then `End` shows **Local agents · all history**. Keep these [scan-wide statuses](docs/metrics.md#agent-status) separate from filtered activity. Omit absent agents here; `--agents` lists them. Verify that `Esc` restores the selected row at both terminal sizes.
 
 Motion is limited to scan progress and the Overview chart's color transition. `--no-motion` or `SIKILL_REDUCED_MOTION=1` starts with static feedback. `m` toggles motion outside search. All values and actions must remain available with motion off.
 

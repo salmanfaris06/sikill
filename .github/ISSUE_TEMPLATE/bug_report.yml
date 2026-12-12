@@ -17,7 +17,7 @@ body:
     id: steps
     attributes:
       label: How can we reproduce it?
-      description: Include the command or keys, period and project filter. For counts, describe a small synthetic session.
+      description: Include the command or keys, agent ID, period and project filter. Describe a small synthetic session and whether you used discovery or an import.
     validations:
       required: true
   - type: textarea
@@ -31,6 +31,6 @@ body:
     id: observed
     attributes:
       label: Actual result
-      description: Include relevant warnings and whether the issue affects the dashboard, JSON or both.
+      description: Include the affected agent's status and warning count, if available. State whether the issue affects the dashboard, JSON or both.
     validations:
       required: true

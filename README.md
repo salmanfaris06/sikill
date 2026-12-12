@@ -4,29 +4,145 @@
 
 <h1 align="center">Sikill</h1>
 
-See which skills [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) loads most often, find installed skills missing from recent sessions, and compare task outcomes with and without a skill. Sikill reads local session logs in your terminal.
+<div align="center">
 
+**Which skills did your coding agents load?**
+
+Explore local sessions and compare task outcomes with and without a skill, directly in your terminal.
+
+[![GitHub release](https://img.shields.io/github/v/release/salmanfaris06/sikill?style=flat-square&logo=github&labelColor=black)](https://github.com/salmanfaris06/sikill/releases)
 [![Bun](https://img.shields.io/badge/runtime-Bun-14151a?style=flat-square&logo=bun)](https://bun.sh/)
 [![OpenTUI](https://img.shields.io/badge/terminal-OpenTUI-20546b?style=flat-square)](https://github.com/anomalyco/opentui)
 [![MIT](https://img.shields.io/badge/license-MIT-287859?style=flat-square)](LICENSE)
 
-**[Download sikill.exe for Windows x64](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe)** · [Release notes](https://github.com/salmanfaris06/sikill/releases/latest)
+[Quick start](#quick-start) · [Supported agents](#supported-agents) · [Usage](#usage) · [Documentation](docs/index.md)
 
-[Quick start](#quick-start) · [Keyboard shortcuts](#keyboard-shortcuts) · [Impact](#reading-the-impact-tab) · [CLI and JSON](#cli-and-json) · [Privacy](#privacy) · [Documentation](docs/index.md)
+</div>
 
-![Sikill Overview showing daily loads by method and six skills ranked by unique sessions](docs/overview.png)
+| Overview · 30 days of synthetic activity |
+| :---: |
+| [![Sikill terminal showing 224 loads in 121 sessions and six skills ranked by unique sessions](docs/overview.png)](docs/overview.png) |
 
-*Overview with synthetic data. Terminal layout inspired by [Tokscale](https://github.com/junhoyeo/tokscale).*
+> [!TIP]
+> **For multi-agent support, [run from source](#quick-start) or [build the Windows executable](#build-from-source).** The [v0.1.0 release](https://github.com/salmanfaris06/sikill/releases/tag/v0.1.0) reads Oh My Pi history only.
 
-## Quick start
+## Overview
 
-**Windows x64:** Download the EXE above and open PowerShell in the download folder. You don't need Bun or Git.
+The chart above shows **224 loads in 121 main sessions**. The ranking answers a different question: in how many sessions did each skill appear? Reading `code-review` five times in one session adds five loads to the chart and one session to its ranking.
 
-```powershell
-.\sikill.exe
-```
+Sikill reads local history. It never signs in to an agent, downloads conversations or runs commands found in a transcript. You can [try it with sample data](docs/development.md) before scanning your own files.
 
-**From source:** Install [Bun](https://bun.sh/) and Git, then run:
+### Supported agents
+
+Sikill checks local sources for the **66 clients** in the [Tokscale 4.25.0 registry](https://github.com/junhoyeo/tokscale/blob/292f84c4881560a3a77c492b2409b45fa56ac4a1/crates/tokscale-core/src/clients.rs). Two additional IDs distinguish [provider attributions](#shared-stores). Use the IDs below with `--agent`.
+
+| Client | ID | Typical local data location |
+| --- | --- | --- |
+| Claude Code | `claude` | `~/.claude/projects/`, `~/.claude/transcripts/`, retained Desktop transcripts |
+| Codex CLI | `codex` | `~/.codex/sessions/`, `~/.codex/archived_sessions/` |
+| Copilot CLI | `copilot` | `~/.copilot/session-state/`, `~/.copilot/session-store.db` |
+| Cursor IDE | `cursor` | `~/.cursor/projects/*/agent-transcripts/`, local usage cache |
+| Gemini CLI | `gemini` | `~/.gemini/tmp/*/chats/` |
+| Oh My Pi | `omp` | `~/.omp/agent/sessions/` |
+| OpenClaw | `openclaw` | `~/.openclaw/agents/`, attributed Codex rollouts |
+| OpenCode | `opencode` | `~/.local/share/opencode/opencode*.db`, legacy `storage/` |
+| Pi | `pi` | `~/.pi/agent/sessions/` |
+
+<details>
+<summary><strong>All other clients and data locations</strong> (57 clients)</summary>
+
+Paths are representative defaults. `App` means the platform's application data directory. `Code` means VS Code's `User/globalStorage` directory. `Tokscale` means a local Tokscale cache, not a remote account. See [data sources](#data-sources) for overrides.
+
+| Client | ID | Typical local data location |
+| --- | --- | --- |
+| Amp | `amp` | `~/.local/share/amp/threads/`, `Tokscale/amp-cache/threads/` |
+| Antigravity | `antigravity` | `Tokscale/antigravity-cache/sessions/` (usage only) |
+| Antigravity CLI | `antigravity-cli` | `~/.gemini/antigravity-cli/conversations/` and `brain/` |
+| Antigravity IDE Extension | `antigravity-extension` | `~/.gemini/antigravity/conversations/` and `brain/` |
+| Aside | `aside` | `~/.aside/u/*/sessions/*/messages.jsonl` |
+| Augment Code | `augment` | `~/.augment/sessions/` |
+| BB | `bb` | `~/.bb/bb.db`, `~/.bb-dev/*/bb.db` |
+| Capy | `capy` | `Tokscale/capy-cache/` (usage only) |
+| Cherry Studio | `cherrystudio` | `App/CherryStudio/Data/Agents/.claude/projects/` |
+| Cline | `cline` | `~/.cline/data/sessions/`, `Code/saoudrizwan.claude-dev/tasks/` |
+| CodeBuddy | `codebuddy` | `~/.codebuddy/projects/` |
+| Codebuff | `codebuff` | `~/.config/manicode/projects/` |
+| Command Code | `commandcode` | `~/.commandcode/projects/` |
+| Crush | `crush` | `~/.local/share/crush/projects.json` points to project databases |
+| DeepSeek Harness | `dsh` | `~/.dsh/sessions/` |
+| Devin CLI | `devin-cli` | `~/.local/share/devin/cli/sessions.db` and session logs |
+| Devin Cloud | `devin-cloud` | `Tokscale/devin-cloud-cache/` (usage only) |
+| Devin Desktop | `devin-desktop` | `App/Devin/User/acp-messages/` and `acp-events/` |
+| Droid | `droid` | `~/.factory/sessions/` |
+| Empryo | `empryo` | `~/.empryo/sessions/`, `.empryo/sessions/` in the current project |
+| Factory Cloud | `factory-cloud` | `Tokscale/factory-cloud-cache/` (usage only) |
+| Freebuff | `freebuff` | `~/.config/manicode/projects/`, shared with Codebuff |
+| Fx | `fx` | `~/.fx/sessions/*/events.jsonl` |
+| Gajae-Code | `gjc` | `~/.gjc/agent/sessions/` |
+| Goose | `goose` | `~/.local/share/goose/sessions/sessions.db` |
+| Grok Build | `grok` | `~/.grok/sessions/*/updates.jsonl` |
+| Hermes Agent | `hermes` | `~/.hermes/state.db`, `~/.hermes/profiles/*/state.db` |
+| Hindsight | `hindsight` | `~/.hindsight/usage/` (usage only) |
+| Jcode | `jcode` | `~/.jcode/sessions/` snapshots and journals |
+| Junie | `junie` | `~/.junie/sessions/*/events.jsonl` |
+| Kilo CLI | `kilo` | `~/.local/share/kilo/kilo.db` |
+| Kilo Code | `kilocode` | `Code/kilocode.kilo-code/tasks/` |
+| Kimchi | `kimchi` | `~/.config/kimchi/harness/sessions/` |
+| Kimi CLI | `kimi` | `~/.kimi/sessions/`, `~/.kimi-code/sessions/` |
+| Kiro | `kiro` | `~/.kiro/sessions/`, `~/.local/share/kiro-cli/data.sqlite3` |
+| LM Studio | `lmstudio` | `~/.lmstudio/server-logs/` (usage only) |
+| MiniMax Code | `mcode` | `Tokscale/headless/mcode/` |
+| MiMo Code | `micode` | `~/.local/share/mimocode/mimocode*.db` |
+| Mistral Vibe | `vibe` | `~/.vibe/logs/session/` |
+| Muse Code | `muse` | `~/.local/share/muse/sessions/` |
+| Mux | `mux` | `~/.mux/sessions/*/chat.jsonl` |
+| OpenCodeReview | `opencodereview` | `~/.opencodereview/sessions/` |
+| Prime Agent | `prime-agent` | `~/.prime/agent/sessions/` and `session-artifacts/` |
+| Proma | `proma` | `~/.proma/agent-sessions/`, `~/.proma/sdk-config/` |
+| Qoder | `qoder` | `~/.qoder/projects/`, `~/.qoder-cn/projects/` |
+| Qwen CLI | `qwen` | `~/.qwen/projects/` |
+| Raven | `raven` | `~/.raven/workspace/sessions/` |
+| Reasonix | `reasonix` | `~/.reasonix/sessions/`, `~/.reasonix/projects/*/sessions/` |
+| Roo Code | `roocode` | `Code/rooveterinaryinc.roo-cline/tasks/` |
+| Senpi (OmO Native) | `senpi` | `~/.senpi/agent/sessions/`, `~/.omo/agent/sessions/` |
+| Trae | `trae` | `Tokscale/trae-cache/sessions/` (usage only) |
+| Unsloth | `unsloth` | `~/.unsloth/studio/studio.db` |
+| Warp | `warp` | `Tokscale/warp-cache/` (usage only) |
+| WorkBuddy | `workbuddy` | `~/.workbuddy/projects/`, `~/.workbuddy-ai/projects/` |
+| Xiaomi MiMo AI | `micode-desktop` | Desktop sessions in the MiMo Code databases |
+| ZCode | `zcode` | `~/.zcode/projects/`, `~/.zcode/cli/db/db.sqlite` |
+| Zed Agent | `zed` | `~/.local/share/zed/threads/threads.db` |
+
+</details>
+
+| Provider attribution | ID | How Sikill finds it |
+| --- | --- | --- |
+| Sakana Fugu | `sakana` | Codex rollouts with the Sakana provider |
+| Synthetic | `synthetic` | `~/.local/share/octofriend/sqlite.db` and [provider metadata](#shared-stores) |
+
+**Discovery is not evidence of a skill load.** A usage-only cache can show that an agent has local data. It cannot show which instructions entered context. Every ID accepts [portable imports](#local-agents-and-imports).
+
+## Contents
+
+- [Overview](#overview) · [Supported agents](#supported-agents)
+- [Features](#features)
+- [Installation](#installation) · [Quick start](#quick-start) · [Build from source](#build-from-source)
+- [Usage](#usage) · [CLI and JSON](#cli-and-json) · [Keyboard shortcuts](#keyboard-shortcuts) · [Impact](#reading-the-impact-tab)
+- [Data sources](#data-sources) · [Shared stores](#shared-stores) · [Local agents and imports](#local-agents-and-imports)
+- [Troubleshooting](#troubleshooting) · [Privacy](#privacy) · [Development](#development)
+
+## Features
+
+- **Rank skills by session.** Separate main sessions from subagents. Inspect the dates and sources behind each row.
+- **Find gaps in your inventory.** See which installed skills had no observed loads in a project or period.
+- **Review task outcomes.** Compare test results, command failures and explicit corrections for similar tasks. Inspect the companion skills before drawing conclusions.
+- **Export the evidence.** Use the same report in the terminal and JSON. Keep project and source IDs distinct even when labels match.
+
+## Installation
+
+### Quick start
+
+Install [Bun](https://bun.sh/) and Git. Run these commands to open the dashboard with local history:
 
 ```sh
 git clone https://github.com/salmanfaris06/sikill.git
@@ -37,19 +153,47 @@ bun run start
 
 Sikill opens **Overview** with the last 30 days across all projects. Use a terminal at least 36 columns wide and 11 rows high. At 80×24 you can see the chart and ranking together when there's activity.
 
-## Explore your sessions
+### Build from source
 
-- **Find frequent skills.** The chart counts every load. The ranking counts unique main sessions. Five reads of one skill in one session add five loads but only one session. Select a row with `↑` or `↓` and press `Enter` to inspect it.
+For a standalone Windows x64 executable, run these commands in PowerShell from the checkout above:
+
+```powershell
+bun run build
+.\dist\sikill.exe --help
+.\dist\sikill.exe --agents
+```
+
+Keep `dist/LICENSE` and `dist/licenses/` with the executable when distributing it. See the [release procedure](docs/release.md).
+
+<details>
+<summary>Use a published Windows binary without installing Bun</summary>
+
+[Download sikill.exe](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe) and check the [release notes](https://github.com/salmanfaris06/sikill/releases/latest). Open PowerShell in the download directory and run `.\sikill.exe --help`. If `--agent` is absent, use the source instructions above for multi-agent support.
+
+</details>
+
+## Usage
+
+```sh
+bun run start --agents
+bun run start --agent claude,codex
+bun run start --agent omp --no-motion
+bun run start --agent claude --agent codex --json
+```
+
+Use `--agents` to inspect local history before choosing a filter. Repeat `--agent` or separate IDs with commas. To keep the previous OMP-only history scope, use `--agent omp`.
+
+### Explore your sessions
+
+- **Find frequent skills.** Select a row with `↑` or `↓` and press `Enter` to inspect its loads and session references. Press `t` for the daily trend.
 - **Find gaps.** Press `Esc` to return to the list, then `3` for **Unobserved**. Change the period with `d` or the project with `p` before deciding whether to remove a skill.
 - **Compare outcomes.** Press `i` for [Impact](#reading-the-impact-tab). Press `5` to see which skills loaded together.
 
-> [!TIP]
-> Empty dashboard? Press `d` and select **All time**. Sikill looks for logs in `~/.omp/agent/sessions/` or `$PI_CODING_AGENT_DIR/sessions/` if set. Use `--sessions` to point it elsewhere.
-
-## Keyboard shortcuts
+### Keyboard shortcuts
 
 | Keys | Action |
 | --- | --- |
+| `←` · `→` · `Tab` | Switch tabs. Use `↑` and `↓` to select a row and `Enter` to open it. |
 | `o` · `1` · `2` · `3` | Open Overview, Ranking, Subagents, or installed skills with no observed loads. |
 | `i` · `4` | Explore task outcomes or jump to skills that need review. |
 | `5` · `6` · `7` | View pairs, pairs without routine skills, or the full set of skills loaded in each task. |
@@ -66,7 +210,7 @@ The dashboard hides project and source hashes unless two labels would look the s
 
 See [how Sikill counts activity](docs/metrics.md) for routine skills, pairs, and the difference between a task and a session.
 
-## Reading the Impact tab
+### Reading the Impact tab
 
 ```text
  ◉ Evidence: 65/117 tasks · 65 eligible for comparison
@@ -83,24 +227,23 @@ Press `Enter` to inspect test results, command exit status, and user corrections
 
 The interface is in English. Sikill recognizes task descriptions and explicit feedback in both English and Indonesian.
 
-To assess `tdd`, Sikill can compare tasks that loaded `code-review` + `tdd` against tasks that loaded only `code-review`. The project, task type, and model must match. See [recommendations and thresholds](docs/metrics.md#recommendations) to understand why a skill appears in **Needs review**.
+To assess `tdd`, Sikill can compare tasks that loaded `code-review` + `tdd` against tasks that loaded only `code-review`. The agent, project, task type and model must match. See [recommendations and thresholds](docs/metrics.md#recommendations) to understand why a skill appears in **Needs review**.
 
 > [!IMPORTANT]
 > A recorded load doesn't prove the agent followed the instructions or that the skill caused the outcome. Check individual tasks before changing a skill.
 
-## CLI and JSON
+### CLI and JSON
 
-To export a report from PowerShell, run `.\sikill.exe --json`. From a source checkout:
-
-```sh
-bun run start --help
-bun run start --no-motion
-bun run start --json
+```text
+sikill [--agent ID ...] [--sessions DIR] [--skills DIR ...] [--db FILE]
+       [--agents] [--json] [--no-motion]
 ```
 
 | Option | Behavior |
 | --- | --- |
-| `--sessions DIR` | Read `.jsonl` files from an OMP session directory and its subdirectories. |
+| `--agent ID` | Scan one agent. Repeat or separate IDs with commas. The default scans all local sources. |
+| `--agents` | Show agent IDs and local evidence across all history, including subagents. Add `--json` for a machine-readable list. |
+| `--sessions DIR` | Replace automatic discovery. Read OMP JSONL by default, or choose a single `--agent ID` for a [transcript import](#local-agents-and-imports). |
 | `--skills DIR` | Replace the default inventory with a directory containing `*/SKILL.md`. Repeat for multiple directories. |
 | `--db FILE` | Choose a SQLite cache file. Defaults to `~/.sikill/stats.sqlite`. |
 | `--json` | Print a 30-day report for all projects and exit. |
@@ -111,12 +254,64 @@ Sikill prints JSON when either input or output isn't an interactive terminal. Re
 
 For a project's local inventory, start Sikill in that project's directory. Changing the project filter doesn't scan another directory. Use `--skills` to choose the inventory explicitly.
 
+To inspect the evidence without opening the dashboard, run `bun run start --agents --json`. It returns an array. A regular report includes that array as `agents`. The [agent totals](docs/metrics.md#agent-status) cover the **whole scan**, including subagents, while the chart covers main sessions in the selected period.
+
+## Data sources
+
+Sikill can match a Claude Code `Read` to its result or inspect a completed OpenCode tool call in SQLite. It accepts a load only when the record establishes that instructions entered context at a known time. A filename, slash command or token count alone is insufficient. See [counting rules](docs/metrics.md#skill-identity-and-loads).
+
+The [source registry](src/agents.ts) lists platform paths and overrides. On Windows, desktop data often lives under `%APPDATA%` or `%LOCALAPPDATA%`. On macOS, check `~/Library/Application Support`. Linux defaults include `~/.config` and `~/.local/share`.
+
+| Setting | Effect |
+| --- | --- |
+| `PI_CODING_AGENT_DIR` | Changes the OMP root. Sikill reads `sessions/` below it. |
+| `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME` | Override the corresponding client's default history root. |
+| `TOKSCALE_CONFIG_DIR`, `TOKSCALE_HEADLESS_DIR` | Point to existing local caches or headless captures. Tokscale does not need to be installed. |
+| `TOKSCALE_EXTRA_DIRS` | Adds comma-separated `id:path` directories using each client's filename rules. Use `--sessions` instead to replace discovery. |
+| `SIKILL_REDUCED_MOTION=1` | Starts the dashboard without motion. |
+
+### Shared stores
+
+- Codex rollouts identifying OpenClaw or Sakana belong to `openclaw` or `sakana`, respectively.
+- Codebuff and Freebuff can share a directory. The recorded root agent distinguishes their sessions. The MiMo clients share databases and use the session version.
+- `--agent synthetic` can read other clients' transcripts to identify the `synthetic`, `glhf` or `octofriend` provider or an `hf:` model. Use `--sessions` to restrict file access to a specific history directory.
+
+### Local agents and imports
+
+To import local history for any agent, put one transcript per file in a separate directory and run, for example:
+
+```sh
+bun run start --agent warp --sessions ./exports --skills ./skills --db ./stats.sqlite --json
+```
+
+Use JSON arrays, an object with `messages`, or newline-delimited JSON (`.jsonl` or `.ndjson`). For a portable export, use a session header, user messages and confirmed skill deliveries. Replace the timestamp with the time each event occurred. Omit `path` if unknown. Never convert a request or a token count into `skill_loaded`.
+
+```jsonl
+{"type":"session","id":"example","cwd":"/work/demo","timestamp":"2026-12-01T09:00:00Z"}
+{"role":"user","content":"Review this change","timestamp":"2026-12-01T09:00:01Z"}
+{"type":"skill_loaded","name":"audit","path":"/work/demo/skills/audit/SKILL.md","content":"Check the changed behavior.","timestamp":"2026-12-01T09:00:02Z"}
+```
+
+Use **All time** in the terminal if these dates fall outside the 30-day JSON window. `--sessions` never adds the default history directories. Use `--skills` and `--db` too to isolate inventory and cache.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Empty chart | Press `d` and select **All time**. Press `?` then `End` to see local agent data. Check `2` for subagent activity. |
+| Agent appears but has no loads | Check its [status](docs/metrics.md#agent-status). For `usage-only`, import a transcript with instructions and timestamps. |
+| Claude Desktop reports `unrecognized` | The binary IndexedDB manifest identifies a store, not a verified load. Use retained Code or Cowork JSONL, or import an export. |
+| No comparison in Impact | Check for a known project, task type, model and measured outcomes. A baseline must come from the same agent. |
+| JSON instead of the dashboard | Run without pipes or redirection in an interactive terminal. |
+
 ## Privacy
 
 Sikill scans local logs at startup and when you press `r`. The cache stores metrics and identifiers, not conversation text, code, commands, or tool output. Check project names, skill names, and session IDs before sharing JSON or screenshots.
 
 ## Development
 
-[Run an isolated example](docs/development.md) · [Contribute or review](CONTRIBUTING.md) · [Agent instructions](AGENTS.md) · [Changelog](CHANGELOG.md)
+Start with the [isolated example](docs/development.md). Use [the contribution guide](CONTRIBUTING.md#verify-the-change) to choose tests for the affected readers and reports. The [documentation index](docs/index.md) links to the architecture, terminal design, [agent instructions](AGENTS.md) and [changelog](CHANGELOG.md).
 
-The [documentation index](docs/index.md) links to the architecture, metric definitions, terminal design, and release procedure.
+## Acknowledgments
+
+[Tokscale](https://github.com/junhoyeo/tokscale) inspired the terminal layout and client registry. Sikill uses [OpenTUI](https://github.com/anomalyco/opentui) for the dashboard and [Bun](https://bun.sh/) for the runtime, SQLite and standalone builds.

@@ -94,7 +94,8 @@ test('apply inclusive thresholds of 10 tasks per group and 20 percentage points'
   model.tasks[0].model = 'different';
   const kind = session('other kind', []);
   kind.tasks[0].kind = 'feature';
-  data.sessions.push(unknown, model, kind, { ...session('other project', []), project: 'b' });
+  data.sessions.push(unknown, model, kind, { ...session('other project', []), project: 'b' },
+    { ...session('other agent', []), agent: 'codex' });
   const before = buildReport(data, 30, null, now).main[0];
   expect(before.review).toBe(false);
   expect(before.impact?.recommendation).toBe('insufficient');

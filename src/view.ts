@@ -136,7 +136,7 @@ function evidence(label: string, group: Evidence): string {
 
 function context(c: Comparison): string {
   const label = c.match === 'exact' ? 'Exact' : c.match === 'similar' ? 'Similar' : 'No match';
-  return `${label} · ${indicators[c.indicator]} · ${c.project} · ${kinds[c.kind] ?? c.kind} · ${c.model}`;
+  return `${label} · ${indicators[c.indicator]} · ${c.project} · ${kinds[c.kind] ?? c.kind} · ${c.model} · ${c.agent ?? 'omp'}`;
 }
 
 export function skillList(skills: Skill[]) {
@@ -155,9 +155,9 @@ export function details(entry: Entry, subagent: boolean, width: number): Line[] 
     if (entry.contrasts?.length) {
       add('');
       add('⇄ Full combination vs. the same combination without one skill', 'accent');
-      add('The project, task type, model and companion skills match. This does not prove causation.', 'muted');
+      add('The agent, project, task type, model and companion skills match. This does not prove causation.', 'muted');
       for (const c of entry.contrasts) {
-        add(`${indicators[c.indicator]} · ${c.project} · ${kinds[c.kind] ?? c.kind} · ${c.model}`, 'accent');
+        add(`${indicators[c.indicator]} · ${c.project} · ${kinds[c.kind] ?? c.kind} · ${c.model} · ${c.agent ?? 'omp'}`, 'accent');
         add(`Adverse outcomes: ${c.withSkill.bad}/${c.withSkill.known} with the full combination, ${c.baseline.bad}/${c.baseline.known} without ${c.omitted.name} (${source(c.omitted)}). Difference: ${points.format(c.delta)} percentage points.`);
       }
     }

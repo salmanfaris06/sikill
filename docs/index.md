@@ -1,11 +1,14 @@
 # Sikill documentation
 
-Start with the [Windows download and source instructions](../README.md#quick-start) to open your first report.
+[Run from source](../README.md#quick-start) for multi-agent discovery, [build a Windows executable](../README.md#build-from-source) or [try synthetic history](development.md) without scanning personal data.
 
 ## Read a report
 
 | Question | Read |
 | --- | --- |
+| Where does Sikill look for my agent? | [Agent IDs and local stores](../README.md#supported-agents) and [shared stores](../README.md#shared-stores) |
+| Why is an agent listed without any loads? | [Agent status](metrics.md#agent-status) and [data gaps](metrics.md#data-gaps) |
+| How do I import a transcript without scanning other history? | [Local agents and imports](../README.md#local-agents-and-imports) |
 | Which keys open the calendar, filters or a skill's history? | [Keyboard shortcuts](../README.md#keyboard-shortcuts) |
 | How do a load, a session and a task differ? | [Sikill vocabulary](../CONTEXT.md) |
 | Why do the chart, ranking and Unobserved list show different counts? | [Counting rules](metrics.md) |
@@ -19,6 +22,7 @@ Start with the [Windows download and source instructions](../README.md#quick-sta
 | --- | --- |
 | Reproduce a problem without reading personal logs | [Development and isolated data](development.md) |
 | Follow a value from a log into the dashboard or JSON | [Architecture](architecture.md) |
+| Add a reader or change how sessions are attributed | [Discovery and attribution](architecture.md#discovery-and-attribution) and [adapter tests](development.md#test-an-agent-adapter) |
 | Understand why extraction changes can require a rescan | [Decision 0001: cache derived facts](adr/0001-cache-derived-facts.md) |
 | Change a terminal view | [Terminal design](../DESIGN.md) |
 | Work as a coding agent | [Repository instructions](../AGENTS.md) |

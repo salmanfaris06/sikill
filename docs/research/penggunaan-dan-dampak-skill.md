@@ -1,5 +1,8 @@
 # Sikill: skill usage and quality signals in OMP
 
+> [!NOTE]
+> This study describes the original OMP use case. Its proposed signals are not the current reporting contract. See [supported agents](../../README.md#supported-agents) and [counting rules](../metrics.md) for the implementation.
+
 Sikill helps individual users decide which skills to keep, improve, or disable. **Count usage by session. Compare quality by task.** OMP history can show what happened after a skill's instructions loaded. It can't establish that the skill caused the outcome.
 
 ## Findings from primary sources

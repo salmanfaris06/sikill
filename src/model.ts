@@ -22,6 +22,7 @@ export type Task = {
   metrics?: TaskMetrics;
 };
 export type Session = {
+  agent?: string;
   id: string;
   project: string;
   subagent: boolean;
@@ -31,13 +32,24 @@ export type Session = {
   durationMs: number | null;
   cost: number | null;
 };
+export type AgentStatus = {
+  id: string;
+  name: string;
+  files: number;
+  sessions: number;
+  loads: number;
+  warnings: number;
+  status: 'not-found' | 'unreadable' | 'usage-only' | 'unrecognized' | 'no-evidence' | 'observed';
+};
 export type Snapshot = {
+  agents?: AgentStatus[];
   sessions: Session[];
   inventory: (Skill & { project: string | null })[];
   warnings: number;
 };
 export type Evidence = { bad: number; known: number; unknown: number; refs: string[] };
 export type Comparison = {
+  agent?: string;
   match: 'exact' | 'similar' | 'unmatched';
   companions: Skill[];
   controlSkills: Skill[];
@@ -58,6 +70,7 @@ export type OutcomeSummary = {
   outcomes: Partial<Record<Indicator, Counts>>;
 };
 export type Exploratory = {
+  agent?: string;
   project: string;
   model: string;
   kind: string;
@@ -109,6 +122,7 @@ export type ActivityProject = {
   skills: SkillCount[];
 };
 export type ActivitySession = {
+  agent?: string;
   id: string;
   project: string;
   first: number;
@@ -127,6 +141,7 @@ export type Activity = {
   sessions: ActivitySession[];
 };
 export type Report = {
+  agents?: AgentStatus[];
   activity: Activity;
   coverage: OutcomeSummary & { eligible: number };
   incompleteSessions: number;
