@@ -5,7 +5,7 @@ function line(spans: Segment[]): Line {
   return { text: spans.map(s => s.text).join(''), spans };
 }
 
-// Jangan pisahkan angka dari labelnya saat memindahkan legenda ke baris berikutnya.
+// Keep each legend label and its count on the same line.
 function labels(items: Segment[], width: number): Line[] {
   const lines: Line[] = [];
   let spans: Segment[] = [];
@@ -49,28 +49,28 @@ export function overviewChart(a: Activity, width: number, height: number): Line[
 
   const other = total - read - command;
   let legend = labels([
-    { text: `█ Baca ${read}`, tone: 'read' },
-    { text: `▓ Perintah ${command}`, tone: 'command' },
-    { text: `░ Lain ${other}`, tone: 'other' },
+    { text: `█ Reads ${read}`, tone: 'read' },
+    { text: `▓ Commands ${command}`, tone: 'command' },
+    { text: `░ Other ${other}`, tone: 'other' },
     { text: `Total ${total}`, tone: 'accent' },
   ], width);
-  // Bila angka sangat panjang, pertahankan total dan sisakan ruang untuk grafik.
+  // Shorten the legend if large counts leave no space for bars.
   if (legend.length === height - 1) {
     legend = labels([
-      { text: `█ Baca ${read}`, tone: 'read' }, { text: `▓ Perintah ${command}`, tone: 'command' },
-      { text: `░ L ${other}`, tone: 'other' }, { text: `Σ ${total}`, tone: 'accent' },
+      { text: `█ R ${read}`, tone: 'read' }, { text: `▓ C ${command}`, tone: 'command' },
+      { text: `░ O ${other}`, tone: 'other' }, { text: `Σ ${total}`, tone: 'accent' },
     ], width);
   }
   const rows = height - legend.length - 1;
   const lines: Line[] = [];
   if (!peak) {
     for (let y = 0; y < rows; y++) {
-      lines.push({ text: y === Math.floor(rows / 2) ? 'Tidak ada pemuatan dalam periode ini.' : '', tone: 'muted' });
+      lines.push({ text: y === Math.floor(rows / 2) ? 'No skill loads in this period.' : '', tone: 'muted' });
     }
   } else {
     const slot = plot / bars.length;
     const size = Math.max(1, Math.min(6, Math.floor(slot) - 1));
-    // Bulatkan batas kumulatif agar tinggi segmen tidak melebihi tinggi batang.
+    // Round cumulative boundaries so segments never exceed the bar height.
     for (const bar of bars) {
       if (!bar.loads) continue;
       const units = Math.max(1, Math.round(bar.loads * rows / peak));
@@ -97,7 +97,7 @@ export function overviewChart(a: Activity, width: number, height: number): Line[
       lines.push(line(spans));
     }
   }
-  const unit = `${interval} hari/batang`;
+  const unit = `${interval} day${interval === 1 ? '' : 's'}/bar`;
   let range = daily[0]?.date ?? '';
   if (daily.length > 1) {
     const left = Math.floor((width - unit.length) / 2);
@@ -107,11 +107,11 @@ export function overviewChart(a: Activity, width: number, height: number): Line[
   return lines.concat(legend);
 }
 
-const weekdays = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const intensity = '·░▒▓█';
 
 function calendar(daily: ActivityDay[], width: number, peak: number, lines: Line[], selected?: string) {
-  // Tanggal ISO sudah mewakili hari lokal. Hindari konversi zona waktu kedua.
+  // ISO dates already represent local days. Avoid a second time zone conversion.
   const offset = (new Date(daily[0].date).getUTCDay() + 6) % 7;
   const weeks = Math.ceil((daily.length + offset) / 7);
   const stride = Math.min(7, Math.max(2, Math.floor((width - 5) / weeks)));
@@ -127,7 +127,7 @@ function calendar(daily: ActivityDay[], width: number, peak: number, lines: Line
       const x = 5 + (w - start) * stride;
       if (x + 5 > width) break;
       const date = daily[Math.max(0, w * 7 - offset)].date;
-      dates = dates.padEnd(x) + date.slice(8) + '/' + date.slice(5, 7);
+      dates = dates.padEnd(x) + date.slice(5);
     }
     lines.push({ text: dates, tone: 'muted' });
     for (const [d, weekday] of weekdays.entries()) {
@@ -155,27 +155,27 @@ export function statsLines(a: Activity, width: number, selected?: string): Line[
     for (let h = 0; h < 24; h++) hours[h] += day.hours[h];
   }
   const lines = labels([
-    { text: `Hari aktif: ${activeDays}/${daily.length}`, tone: 'accent' },
-    { text: `Beruntun hingga hari ini: ${streak}` },
-    { text: `Terpanjang: ${longest} hari` },
+    { text: `Active days: ${activeDays}/${daily.length}`, tone: 'accent' },
+    { text: `Current streak: ${streak}` },
+    { text: `Longest: ${longest} day${longest === 1 ? '' : 's'}` },
   ], width);
-  lines.push({ text: '' }, { text: 'Kalender pemuatan', tone: 'accent' });
+  lines.push({ text: '' }, { text: 'Skill load calendar', tone: 'accent' });
   if (daily.length) {
-    const scale = peak ? `· 0   ░ ▒ ▓ █ ${peak} pemuatan/hari` : '· 0 pemuatan';
+    const scale = peak ? `· 0   ░ ▒ ▓ █ ${peak} loads/day` : '· 0 loads';
     for (const text of wrap(scale, width)) lines.push({ text, tone: 'muted' });
     calendar(daily, width, peak, lines, selected);
   } else {
-    lines.push({ text: 'Tidak ada aktivitas.', tone: 'muted' }, { text: '' });
+    lines.push({ text: 'No activity.', tone: 'muted' }, { text: '' });
   }
 
-  const hour = (h: number) => String(h).padStart(2, '0') + '.00';
+  const hour = (h: number) => String(h).padStart(2, '0') + ':00';
   const max = peakHour === null ? 0 : hours[peakHour];
   const digits = String(max).length;
   const columns = Math.min(3, Math.floor(width / (24 + digits))) || 1;
   const rows = 24 / columns;
   const size = Math.floor((width + 3) / columns) - 3 - 8 - digits;
-  lines.push({ text: 'Pemuatan per jam lokal', tone: 'accent' });
-  const peakText = peakHour === null ? 'Jam puncak: —' : `Jam puncak: ${hour(peakHour)} (${max})`;
+  lines.push({ text: 'Hourly loads (local time)', tone: 'accent' });
+  const peakText = peakHour === null ? 'Peak hour: —' : `Peak hour: ${hour(peakHour)} (${max})`;
   for (const text of wrap(peakText, width)) lines.push({ text });
   for (let r = 0; r < rows; r++) {
     const spans: Segment[] = [];

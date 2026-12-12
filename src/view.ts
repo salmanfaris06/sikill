@@ -6,16 +6,16 @@ export type Segment = { text: string; tone?: Tone };
 export type Line = Segment & { spans?: Segment[] };
 
 export const indicators: Record<Indicator, string> = {
-  testCommand: 'Perintah tes', lint: 'Lint', typecheck: 'Pemeriksaan tipe',
-  build: 'Build', tests: 'Hasil tes', correction: 'Koreksi pengguna',
+  testCommand: 'Test command', lint: 'Lint', typecheck: 'Type check',
+  build: 'Build', tests: 'Test results', correction: 'User correction',
 };
 export const kinds: Record<string, string> = {
-  bug: 'Perbaikan bug', feature: 'Fitur', review: 'Ulasan', docs: 'Dokumentasi',
+  bug: 'Bug fix', feature: 'Feature', review: 'Review', docs: 'Documentation',
 };
-export const amount = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
-export const points = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
+export const amount = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+export const points = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
 
-// Nama, lokasi dan ID dari riwayat tidak boleh mengubah tata letak atau mode terminal.
+// Names, paths and IDs from history must not change the terminal layout or mode.
 function plain(text: string): string {
   return text.replace(/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu, ' ');
 }
@@ -38,20 +38,20 @@ export function title(entry: Entry): string {
 
 export function source(entry: Entry): string {
   if ('skills' in entry) return entry.skills.map(source).join(' + ');
-  return entry.source === '?' ? 'Tidak diketahui' : entry.source;
+  return entry.source === '?' ? 'Unknown' : entry.source.replace(/^lokal#/, 'local#');
 }
 
 function category(row: Row) {
-  return row.category === 'routine' ? 'Rutin' : row.category === 'specific' ? 'Spesifik' : '—';
+  return row.category === 'routine' ? 'Routine' : row.category === 'specific' ? 'Specific' : '—';
 }
 
 export function totals(report: Report): string {
   const { durationMs, cost } = report;
   const seconds = Math.round((durationMs ?? 0) / 1000);
-  const time = durationMs === null ? 'tidak tersedia'
-    : `${Math.floor(seconds / 3600)}j ${Math.floor(seconds / 60) % 60}m ${seconds % 60}d`;
-  const price = cost === null ? 'tidak tersedia' : `USD ${amount.format(cost)}`;
-  return `Sesi utama terkait (durasi penuh) · ${time} · Estimasi ${price}`;
+  const time = durationMs === null ? 'unavailable'
+    : `${Math.floor(seconds / 3600)}h ${Math.floor(seconds / 60) % 60}m ${seconds % 60}s`;
+  const price = cost === null ? 'unavailable' : `USD ${amount.format(cost)}`;
+  return `Related main sessions (full duration) · ${time} · Estimated cost: ${price}`;
 }
 
 export function cell(text: string, width: number): string {
@@ -59,7 +59,7 @@ export function cell(text: string, width: number): string {
   return value + ' '.repeat(width - Bun.stringWidth(value));
 }
 
-// Hanya baris yang terlihat yang perlu diformat. Kolom sesi tetap ada saat lebar terbatas.
+// Format only visible rows. Keep the session count visible on narrow terminals.
 export function tableLine(width: number, tab: number, entry?: Entry, rank = 0): string {
   const unused = tab === 2;
   const row = entry && 'sessions' in entry ? entry : undefined;
@@ -68,18 +68,19 @@ export function tableLine(width: number, tab: number, entry?: Entry, rank = 0): 
   const prefix = `${marker}${number.padStart(4)}  `;
   if (tab >= 4) {
     const combo = entry && 'skills' in entry ? entry : undefined;
-    const label = combo ? title(combo) : tab === 6 ? 'Kombinasi lengkap' : 'Pasangan';
-    const count = String(combo?.tasks ?? 'Tugas').padStart(7) + String(combo?.refs.length ?? 'Sesi').padStart(7);
+    const label = combo ? title(combo) : tab === 6 ? 'Full combination' : 'Pair';
+    const count = String(combo?.tasks ?? 'Tasks').padStart(7) +
+      String(combo?.refs.length ?? (width < 46 ? 'Sess.' : 'Sessions')).padStart(width < 46 ? 7 : 9);
     return prefix + cell(label, width - prefix.length - count.length) + count;
   }
   const originWidth = unused ? Math.floor(width * 0.4) : width >= 64 ? Math.min(32, Math.floor(width / 5)) : 0;
-  const origin = originWidth ? cell(entry ? source(entry) : 'Sumber', originWidth) : '';
+  const origin = originWidth ? cell(entry ? source(entry) : 'Source', originWidth) : '';
   let counts = '';
   if (!unused) {
-    if (tab !== 1 && width >= 74) counts = (row ? category(row) : 'Pola').padStart(10);
-    counts += (row ? String(row.sessions) : 'Sesi').padStart(8);
-    if (width >= 46) counts += (row ? String(row.loads) : 'Muat').padStart(8);
-    if (width >= 88) counts += (row ? String(row.shared) : 'Bersama').padStart(10);
+    if (tab !== 1 && width >= 74) counts = (row ? category(row) : 'Pattern').padStart(10);
+    counts += (row ? String(row.sessions) : 'Sessions').padStart(9);
+    if (width >= 46) counts += (row ? String(row.loads) : 'Loads').padStart(8);
+    if (width >= 88) counts += (row ? String(row.shared) : 'Shared').padStart(10);
   }
   const name = cell(entry ? title(entry) : 'Skill', width - prefix.length - originWidth - counts.length - 2);
   return `${prefix}${name}  ${origin}${counts}`;
@@ -106,16 +107,16 @@ export function trend(row: Row, width: number, period: { date: string }[]): Line
 }
 
 function evidence(label: string, group: Evidence): string {
-  return `${label}: ${group.bad}/${group.known} buruk/dinilai · ${group.unknown} belum diketahui`;
+  return `${label}: ${group.bad}/${group.known} adverse/measured · ${group.unknown} unknown`;
 }
 
 function context(c: Comparison): string {
-  const label = c.match === 'exact' ? 'Setara' : c.match === 'similar' ? 'Serupa' : 'Tanpa pembanding';
+  const label = c.match === 'exact' ? 'Exact' : c.match === 'similar' ? 'Similar' : 'No match';
   return `${label} · ${indicators[c.indicator]} · ${c.project} · ${kinds[c.kind] ?? c.kind} · ${c.model}`;
 }
 
 export function skillList(skills: Skill[]) {
-  return skills.map(s => `${s.name} (${source(s)})`).join(' + ') || 'tidak ada';
+  return skills.map(s => `${s.name} (${source(s)})`).join(' + ') || 'none';
 }
 
 export function details(entry: Entry, subagent: boolean, width: number): Line[] {
@@ -124,67 +125,67 @@ export function details(entry: Entry, subagent: boolean, width: number): Line[] 
     for (const part of wrap(text, width)) lines.push({ text: part, tone });
   }
   if ('skills' in entry) {
-    add(`${entry.tasks} tugas · ${entry.refs.length} sesi utama`, 'accent');
+    add(`Tasks: ${entry.tasks} · Main sessions: ${entry.refs.length}`, 'accent');
     for (const member of entry.skills) add(`${member.name} · ${source(member)}`);
-    add('Setiap tugas dihitung sekali, meskipun skill dimuat ulang.', 'muted');
+    add('Each task counts once, even if a skill loads more than once.', 'muted');
     if (entry.contrasts?.length) {
-      add('Kombinasi lengkap dibandingkan dengan satu skill dihapus', 'accent');
-      add('Proyek, jenis, model dan pendamping sama. Bukan bukti sebab-akibat.', 'muted');
+      add('Full combination vs. the same combination without one skill', 'accent');
+      add('The project, task type, model and companion skills match. This does not prove causation.', 'muted');
       for (const c of entry.contrasts) {
         add(`${indicators[c.indicator]} · ${c.project} · ${kinds[c.kind] ?? c.kind} · ${c.model}`, 'accent');
-        add(`Hasil buruk: ${c.withSkill.bad}/${c.withSkill.known} lengkap, ${c.baseline.bad}/${c.baseline.known} tanpa ${c.omitted.name} (${source(c.omitted)}). Selisih ${points.format(c.delta)} poin persentase.`);
+        add(`Adverse outcomes: ${c.withSkill.bad}/${c.withSkill.known} with the full combination, ${c.baseline.bad}/${c.baseline.known} without ${c.omitted.name} (${source(c.omitted)}). Difference: ${points.format(c.delta)} percentage points.`);
       }
     }
-    add('Referensi sesi', 'accent');
+    add('Session references', 'accent');
     for (const ref of entry.refs) add(ref);
     return lines;
   }
   add(entry.name, 'accent');
-  add(`Sumber: ${source(entry)}`);
+  add(`Source: ${source(entry)}`);
   if (!('sessions' in entry)) {
-    add('Tidak teramati dalam periode ini.', 'warning');
-    add('Skill mungkin baru dipasang atau riwayatnya tidak lengkap.');
+    add('Unobserved during this period.', 'warning');
+    add('The skill may be new or the session history may be incomplete.');
     return lines;
   }
 
   const { sessions, shared, loads, via, comparisons } = entry;
-  add(`${sessions} sesi ${subagent ? 'subagen' : 'utama'} · ${shared} sesi bersama skill lain · ${loads} pemuatan`);
-  add(`Asal: ${via.command} perintah pengguna · ${via.read} dibaca agen · ${via.autoload} otomatis · ${via.unknown} tidak diketahui`);
+  add(`${subagent ? 'Subagent' : 'Main'} sessions: ${sessions} · Shared with other skills: ${shared} · Loads: ${loads}`);
+  add(`Load method: user command ${via.command} · agent read ${via.read} · automatic ${via.autoload} · unknown ${via.unknown}`);
   if (!subagent) {
-    add(entry.category === null ? 'Pola belum ditentukan: kurang dari 10 sesi utama dengan skill.'
-      : `Pola: ${category(entry)} · Rutin jika dimuat di ≥80% sesi utama dengan skill.`);
+    add(entry.category === null ? 'Pattern unknown: fewer than 10 main sessions loaded any skills.'
+      : `Pattern: ${category(entry)} · Routine if loaded in ≥80% of main sessions that loaded skills.`);
     add('');
-    add('Kualitas per tugas', 'accent');
-    add(`${entry.unassessed} tugas tidak memenuhi syarat perbandingan.`);
-    if (entry.impact) add(`Bukti teramati: ${entry.impact.observed}/${entry.impact.tasks} tugas. Lihat tab i Impact untuk rinciannya.`, 'muted');
-    if (entry.review) add('! Perlu ditinjau: minimal 10 tugas dinilai per kelompok dan selisih hasil buruk ≥20 poin persentase.', 'warning');
-    if (!comparisons.length) add('Belum ada kelompok tugas yang dapat dibandingkan.');
+    add('Task quality', 'accent');
+    add(`Tasks excluded from comparison: ${entry.unassessed}`);
+    if (entry.impact) add(`Tasks with observed outcomes: ${entry.impact.observed}/${entry.impact.tasks}. See the Impact tab (i) for details.`, 'muted');
+    if (entry.review) add('! Needs review: each group has ≥10 measured tasks and the adverse outcome rate is ≥20 percentage points higher with this skill.', 'warning');
+    if (!comparisons.length) add('No comparable task groups yet.');
     else {
-      add('Setara: hanya skill ini yang berbeda. Selisih tidak membuktikan sebab-akibat.', 'muted');
+      add('Exact: only this skill differs. A difference does not prove causation.', 'muted');
       for (const [i, c] of comparisons.entries()) {
         add('');
-        add(`#${i + 1} ${c.review ? '! Perlu ditinjau · ' : ''}${context(c)}`, c.review ? 'warning' : 'accent');
-        add(`Pendamping: ${skillList(c.companions)}`);
-        add(evidence('Dengan skill', c.withSkill));
+        add(`#${i + 1} ${c.review ? '! Needs review · ' : ''}${context(c)}`, c.review ? 'warning' : 'accent');
+        add(`Companion skills: ${skillList(c.companions)}`);
+        add(evidence('With skill', c.withSkill));
         if (c.match === 'unmatched') continue;
         if (c.match === 'similar') {
-          add('Skill rutin juga berbeda. Tidak memicu tinjauan.', 'warning');
-          add(`Skill pembanding: ${skillList(c.controlSkills)}`);
+          add('Routine skills also differ. This comparison cannot trigger a review.', 'warning');
+          add(`Comparison skills: ${skillList(c.controlSkills)}`);
         }
-        add(evidence('Pembanding', c.baseline));
-        add(c.delta === null ? 'Kelompok belum sebanding.' : `Selisih hasil buruk: ${points.format(c.delta)} poin persentase`);
+        add(evidence('Without skill', c.baseline));
+        add(c.delta === null ? 'Not enough data to compare groups.' : `Difference in adverse outcome rates: ${points.format(c.delta)} percentage points`);
       }
     }
   }
   add('');
-  add('Referensi sesi', 'accent');
+  add('Session references', 'accent');
   for (const ref of entry.refs) add(ref);
   if (!subagent) {
     for (const [i, c] of comparisons.entries()) {
       if (!c.withSkill.refs.length && !c.baseline.refs.length) continue;
       add(`#${i + 1} ${context(c)}`, c.review ? 'warning' : 'accent');
-      for (const ref of c.withSkill.refs) add(`Dengan skill: ${ref}`);
-      for (const ref of c.baseline.refs) add(`Pembanding: ${ref}`);
+      for (const ref of c.withSkill.refs) add(`With skill: ${ref}`);
+      for (const ref of c.baseline.refs) add(`Without skill: ${ref}`);
     }
   }
   return lines;

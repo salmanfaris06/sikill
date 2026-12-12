@@ -5,8 +5,8 @@ import { overviewChart, statsLines } from './charts';
 import { detailLines, emptyMessage, helpLines, items, label, matches, order, rowText, sameItem, tabs, type Item, type Tab } from './dashboard';
 
 const periods: Days[] = [7, 30, 90, 0];
-const allProjects = 'Semua proyek';
-const periodLabel = (days: Days) => days ? `${days} hari` : 'Seluruh riwayat';
+const allProjects = 'All projects';
+const periodLabel = (days: Days) => days ? `${days} days` : 'All time';
 const ink = {
   normal: fg('#d6dee7'), muted: fg('#99acbf'), accent: fg('#8ddce6'), warning: fg('#ffcf86'),
   read: fg('#71dfb2'), command: fg('#ffad89'), other: fg('#b0afff'), rule: fg('#526573'),
@@ -65,7 +65,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
   });
   const screen = new TextRenderable(renderer, { width: '100%', height: '100%', wrapMode: 'none' });
   const search = new InputRenderable(renderer, {
-    position: 'absolute', left: 7, bottom: 1, visible: false, placeholder: 'Cari dalam daftar',
+    position: 'absolute', left: 9, bottom: 1, visible: false, placeholder: 'Search this list',
     focusedBackgroundColor: '#204455', focusedTextColor: '#f2ffff', placeholderColor: '#a7b8ca',
   });
   renderer.root.add(screen);
@@ -183,20 +183,20 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     const small = width < 34 || height < 11;
     search.visible = searching && !small;
     if (small) {
-      const hint = searching ? 'Esc batal cari · perlu 36×11' : 'Perbesar terminal (36×11) · q keluar';
+      const hint = searching ? 'Esc cancel search · need 36×11' : 'Resize to 36×11 · q quit';
       show([{ text: hint, tone: 'warning' }], Math.max(1, width));
       return;
     }
-    const progress = `${motion ? '◐◓◑◒'[spinner] + ' ' : ''}Memuat ${targetScope}`;
+    const progress = `${motion ? '◐◓◑◒'[spinner] + ' ' : ''}Loading ${targetScope}`;
     const scope = `${periodLabel(days)} · ${project ?? allProjects}`;
     const head = `Sikill  ──  ${scope}`;
     const lines: Line[] = [{ text: head + ' ' + '─'.repeat(Math.max(0, width - Bun.stringWidth(head) - 1)), tone: 'accent' }];
     if (!report || error !== undefined) {
       if (error !== undefined) {
-        lines.push({ text: `Gagal memuat ${targetScope}`, tone: 'warning' });
+        lines.push({ text: `Could not load ${targetScope}`, tone: 'warning' });
         for (const text of wrap(error, width).slice(0, height - 4)) lines.push({ text });
-        lines.push({ text: 'r coba lagi  q keluar' + (report ? '  Esc kembali' : ''), tone: 'accent' });
-      } else lines.push({ text: progress, tone: 'read' }, { text: 'q keluar  m animasi' });
+        lines.push({ text: 'r retry  q quit' + (report ? '  Esc back' : ''), tone: 'accent' });
+      } else lines.push({ text: progress, tone: 'read' }, { text: 'q quit  m motion' });
       return show(lines, width);
     }
 
@@ -209,8 +209,8 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     let count: number;
     if (menu) {
       count = mode === 'period' ? periods.length : report.projects.length + 1;
-      lines.push({ text: `${mode === 'period' ? 'Pilih periode' : 'Pilih proyek'}  ·  ${position + 1}/${count}` });
-      footer.push({ text: '↑↓ pilih  Enter terapkan  Esc batal', tone: 'accent' });
+      lines.push({ text: `${mode === 'period' ? 'Select period' : 'Select project'}  ·  ${position + 1}/${count}` });
+      footer.push({ text: '↑↓ select  Enter apply  Esc cancel', tone: 'accent' });
     } else if (reading) {
       const canTrend = current && 'daily' in current;
       if (documentWidth !== width) {
@@ -221,36 +221,39 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
         documentWidth = width;
       }
       count = document.length;
-      if (mode === 'help') lines.push({ text: 'Bantuan · Sikill', tone: 'accent' });
+      if (mode === 'help') lines.push({ text: 'Help · Sikill', tone: 'accent' });
       else if (calendar) lines.push(nav(tab, width));
-      else lines.push({ text: `${mode === 'trend' ? 'Tren · sesi unik per hari' : 'Detail'} · ${label(current)}`, tone: 'accent' });
-      if (calendar && current) footer.push({ text: `▣ ${calendarDate}  [ ] hari  Enter jam`, tone: 'read' });
-      footer.push({ text: '↑↓ gulir  PgUp/PgDn  Home/End', tone: 'muted' });
-      const toggle = mode === 'trend' ? 't detail  ' : canTrend && mode !== 'help' ? 't tren  ' : '';
-      footer.push({ text: mode === 'list' ? '←→ bagian  d periode  p proyek  ? bantuan  q keluar' : `${toggle}Esc kembali  q keluar`, tone: 'accent' });
+      else lines.push({ text: `${mode === 'trend' ? 'Trend · unique sessions per day' : 'Details'} · ${label(current)}`, tone: 'accent' });
+      if (calendar && current) footer.push({ text: `▣ ${calendarDate}  [ ] day  Enter hours`, tone: 'read' });
+      footer.push({ text: '↑↓ scroll  PgUp/PgDn  Home/End', tone: 'muted' });
+      const toggle = mode === 'trend' ? 't details  ' : canTrend && mode !== 'help' ? 't trend  ' : '';
+      footer.push({ text: mode === 'list' ? (width >= 48 ? '←→ tabs  d period  p project  ? help  q quit' : '←→ tabs  ? help  q quit') : `${toggle}Esc back  q quit`, tone: 'accent' });
     } else {
       count = rows.length;
       lines.push(nav(tab, width));
       const { activity: a, mainSessions } = report;
-      const status = `${mainSessions} sesi · ${report.main.length} skill · ${a.total} muat`;
-      const notices = `Pemindaian: ${report.warnings} peringatan global · ${report.incompleteSessions} sesi tak lengkap dalam filter`;
       if (searching) {
-        search.width = width - 6;
-        footer.push({ text: 'Cari:', tone: 'accent' }, { text: 'Enter terapkan  Esc batal', tone: 'muted' });
+        search.width = width - 8;
+        footer.push({ text: 'Search:', tone: 'accent' }, { text: 'Enter apply  Esc cancel', tone: 'muted' });
       } else {
-        if (width >= 72) footer.push({ text: notices, tone: report.warnings || report.incompleteSessions ? 'warning' : 'muted' });
-        footer.push({ text: width >= 56 ? '↑↓ pilih  Enter detail  / cari  d periode  p proyek' : '↑↓ pilih  Enter detail  / cari', tone: 'accent' });
-        footer.push({ text: width >= 56 ? `←→ bagian  r perbarui  m gerak:${motion ? 'aktif' : 'mati'}  ? bantuan  q keluar` : '←→ bagian  ? bantuan  q keluar', tone: 'accent' });
+        if (width >= 72) footer.push({
+          text: `Scan warnings: ${report.warnings} overall · Incomplete sessions: ${report.incompleteSessions} in view`,
+          tone: report.warnings || report.incompleteSessions ? 'warning' : 'muted',
+        });
+        footer.push({ text: width >= 56 ? '↑↓ select  Enter details  / search  d period  p project' : '↑↓ select  Enter details  / search', tone: 'accent' });
+        footer.push({ text: width >= 56 ? `←→ tabs  r refresh  m motion:${motion ? 'on' : 'off'}  ? help  q quit` : '←→ tabs  ? help  q quit', tone: 'accent' });
       }
       if (tab === 'i' && !activeQuery) {
         const { tasks, observed, eligible } = report.coverage;
-        const evidence = `Bukti: ${observed}/${tasks} tugas`;
-        const scope = ` · ${eligible} layak dikelompokkan`;
+        const evidence = `Evidence: ${observed}/${tasks} task${tasks === 1 ? '' : 's'}`;
+        const scope = ` · ${eligible} eligible for comparison`;
         lines.push({ text: evidence + (width >= evidence.length + scope.length ? scope : ''), tone: 'accent' });
       }
       if (tab === 'o' && !activeQuery) {
         const chartHeight = Math.min(13, Math.floor(height * 0.39), height - footer.length - 8);
-        lines.push({ text: width >= 35 + status.length ? `Pemuatan harian · sesi utama   │   ${status}` : status, tone: 'accent' });
+        const heading = 'Daily loads · main sessions   │   ';
+        const status = `${mainSessions} session${mainSessions === 1 ? '' : 's'} · ${report.main.length} skill${report.main.length === 1 ? '' : 's'} · ${a.total} load${a.total === 1 ? '' : 's'}`;
+        lines.push({ text: width >= heading.length + status.length ? heading + status : status, tone: 'accent' });
         if (chartHeight >= 5 && width >= 40) {
           if (chartWidth !== width || chart.length !== chartHeight) {
             chart = overviewChart(a, width, chartHeight);
@@ -260,8 +263,8 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
         }
       }
       const index = `${count ? selected + 1 : 0}/${count}`;
-      const section = activeQuery ? `Cari: ${activeQuery}` : tab === 'o' ? 'Peringkat · sesi unik'
-        : tab === 'i' ? 'Impact · bukti per tugas' : tabs[tab];
+      const section = activeQuery ? `Search: ${activeQuery}` : tab === 'o' ? 'Ranking · unique sessions'
+        : tab === 'i' ? 'Impact · evidence per task' : tabs[tab];
       const bar = `─ ${clip(section, width - index.length - 5)} `;
       lines.push({ text: bar + '─'.repeat(Math.max(0, width - Bun.stringWidth(bar) - index.length - 1)) + ' ' + index, tone: 'muted' });
       if (count) lines.push({ text: `  ${rowText(width - 2, tab)}`, tone: 'accent' });
@@ -293,8 +296,8 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       }
     }
     if (!count) {
-      const text = reading ? 'Belum ada data harian.' : activeQuery
-        ? searching ? 'Tidak ditemukan. Ubah pencarian.' : 'Tidak ditemukan. Esc menghapus pencarian.'
+      const text = reading ? 'No daily data yet.' : activeQuery
+        ? searching ? 'No matches. Try another search.' : 'No matches. Press Esc to clear the search.'
         : emptyMessage(report, tab);
       for (const part of wrap(text, width).slice(0, page)) lines.push({ text: part });
     }

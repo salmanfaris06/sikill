@@ -45,7 +45,7 @@ const command = {
   details: { name: 'audit', path, args: 'Tinjau perubahan' }, content: 'instruksi pribadi',
 };
 
-test('menghitung bukti muat, bukan daftar izin, teks perintah, berkas pendukung atau hasil gagal', async () => {
+test('count verified loads, not allowlists, command text, supporting files or failed reads', async () => {
   const session = await parseSession(journal([
     { type: 'session_init', skills: ['audit'] },
     message('user', '/skill:audit'),
@@ -67,7 +67,7 @@ test('menghitung bukti muat, bukan daftar izin, teks perintah, berkas pendukung 
   expect(session?.tasks.at(-1)?.kind).toBe('review');
 });
 
-test('mempertahankan namespace dan tidak menebak sumber, termasuk URI MCP', async () => {
+test('preserve namespaces and avoid guessing sources, including MCP URIs', async () => {
   const session = await parseSession(journal([
     assistant(call('a', 'read', 'skill://acme/audit~2'), call('b', 'read', 'skill://figma/tools/SKILL.md'),
       call('c', 'read', path), call('d', 'read', 'skill://audit')),
@@ -79,7 +79,7 @@ test('mempertahankan namespace dan tidak menebak sumber, termasuk URI MCP', asyn
   ]);
 });
 
-test('menolak cuplikan, keluaran terpangkas, metadata bertentangan, dan bukti tanpa pasangan', async () => {
+test('reject partial reads, truncated output, conflicting metadata and unmatched evidence', async () => {
   const session = await parseSession(journal([
     assistant(call('a', 'read', 'skill://audit:1-10'), call('b', 'read', 'skill://audit'),
       call('c', 'read', 'skill://audit'), call('d', 'read', 'skill://audit'), call('e', 'read', 'skill://audit'),
@@ -97,7 +97,7 @@ test('menolak cuplikan, keluaran terpangkas, metadata bertentangan, dan bukti ta
   expect(session?.incomplete).toBe(true);
 });
 
-test('membaca SourceMeta OMP dan menolak sumber tidak sah atau bertentangan', async () => {
+test('read OMP SourceMeta and reject invalid or conflicting sources', async () => {
   const examples = [
     { type: 'internal', value: 'skill://audit' }, { type: 'path', value: path },
     { type: 'internal', value: 'skill://lain' }, { type: 'path', value: '/skills/lain/SKILL.md' },
@@ -114,7 +114,7 @@ test('membaca SourceMeta OMP dan menolak sumber tidak sah atau bertentangan', as
   ]);
 });
 
-test('hasil sebelum kombinasi lengkap tidak melekat ke kombinasi akhir', async () => {
+test('exclude outcomes recorded before the final skill set loaded', async () => {
   const session = await parseSession(journal([
     command, assistant(call('a', 'bash', 'bun test')), result('a', 'bash', '1 fail', { isError: true }),
     assistant(call('b', 'read', 'skill://docs'), call('c', 'bash', 'bun run build')),
@@ -127,7 +127,7 @@ test('hasil sebelum kombinasi lengkap tidak melekat ke kombinasi akhir', async (
   expect(session?.tasks[0]?.metrics).toMatchObject({ toolCalls: 5, checks: 1, retries: 0, recoveries: 0 });
 });
 
-test('mengenali pemuatan otomatis hanya saat asal subagen jelas', async () => {
+test('identify automatic loads only with clear subagent provenance', async () => {
   const hidden = { ...command, display: false, attribution: undefined };
   const child = await parseSession(journal([hidden], { forkTrigger: 'task', parentSession: '/parent' }), false);
   expect(child?.subagent).toBe(true);
@@ -138,7 +138,7 @@ test('mengenali pemuatan otomatis hanya saat asal subagen jelas', async () => {
   expect(other?.loads[0]?.via).toBe('unknown');
 });
 
-test('tidak memasangkan hasil cabang saudara dan mengabaikan ID entri berulang', async () => {
+test('skip results on sibling branches and ignore repeated entry IDs', async () => {
   const session = await parseSession(journal([
     message('user', 'Fix bug'), assistant(call('a', 'read', 'skill://audit')),
     { ...result('a', 'read', 'cabang lain'), parentId: 'e1' },
@@ -149,7 +149,7 @@ test('tidak memasangkan hasil cabang saudara dan mengabaikan ID entri berulang',
   expect(session?.incomplete).toBe(true);
 });
 
-test('menghapus prefix fork termasuk biaya lama, dengan atau tanpa forkedAt', async () => {
+test('exclude the inherited fork prefix and prior costs with or without forkedAt', async () => {
   const entries = [
     command, { type: 'model_usage', usage: { cost: { total: 5 } } },
     { ...command, details: { name: 'baru', path: '/skills/baru/SKILL.md' } },
@@ -166,7 +166,7 @@ test('menghapus prefix fork termasuk biaya lama, dengan atau tanpa forkedAt', as
   }
 });
 
-test('menghitung hanya pemeriksaan yang dimulai setelah pemuatan pada tugas yang sama', async () => {
+test('count only checks started after a load in the same task', async () => {
   const session = await parseSession(journal([
     message('user', 'Perbaiki bug login'),
     assistant(call('a', 'bash', 'bun run lint'), call('b', 'read', 'skill://audit'), call('c', 'bash', 'bun run build')),
@@ -190,7 +190,7 @@ test('menghitung hanya pemeriksaan yang dimulai setelah pemuatan pada tugas yang
   ]);
 });
 
-test('menjumlahkan penggunaan per balasan dan berhenti pada aktivitas terakhir, bukan permintaan berikutnya', async () => {
+test('sum usage per reply and stop at the last activity before the next request', async () => {
   const session = await parseSession(journal([
     command,
     message('assistant', [{ type: 'toolCall', id: 'a', name: 'edit', arguments: { content: 'pribadi' } }], {
@@ -214,7 +214,7 @@ test('menjumlahkan penggunaan per balasan dan berhenti pada aktivitas terakhir, 
   expect(JSON.stringify(session)).not.toContain('pribadi');
 });
 
-test('membedakan nol dari penggunaan parsial dan menolak atribusi model_usage lintas tugas', async () => {
+test('distinguish zero from partial usage and reject model_usage across task boundaries', async () => {
   const session = await parseSession(journal([
     command,
     assistant(),
@@ -234,7 +234,7 @@ test('membedakan nol dari penggunaan parsial dan menolak atribusi model_usage li
   ]);
 });
 
-test('mencatat percobaan ulang hanya bila pemeriksaan sejenis sudah gagal saat dimulai', async () => {
+test('count a retry only after a check of the same kind has already failed', async () => {
   const session = await parseSession(journal([
     command,
     assistant(call('a', 'bash', 'bun test'), call('b', 'bash', 'bun test')),
@@ -247,7 +247,7 @@ test('mencatat percobaan ulang hanya bila pemeriksaan sejenis sudah gagal saat d
   expect(session?.tasks[0]?.metrics).toMatchObject({ checks: 6, retries: 2, recoveries: 1 });
 });
 
-test('tidak menilai tugas baru dengan hasil panggilan dari tugas sebelumnya', async () => {
+test('exclude results from calls started in an earlier task', async () => {
   const session = await parseSession(journal([
     message('user', 'Fix crash'), assistant(call('r', 'read', 'skill://audit'), call('b', 'bash', 'bun test')),
     message('user', 'Add export'), result('r', 'read', 'instruksi'), result('b', 'bash', '1 fail'),
@@ -257,7 +257,7 @@ test('tidak menilai tugas baru dengan hasil panggilan dari tugas sebelumnya', as
   expect(session?.incomplete).toBe(true);
 });
 
-test('membedakan keberhasilan perintah dari tes, ringkasan yang hilang, dan proses latar', async () => {
+test('distinguish command success from test results, missing summaries and background jobs', async () => {
   const session = await parseSession(journal([
     command,
     assistant(call('a', 'bash', 'pytest')), result('a', 'bash', '==== 2 passed in 0.01s ===='),
@@ -271,7 +271,7 @@ test('membedakan keberhasilan perintah dari tes, ringkasan yang hilang, dan pros
   expect(session?.tasks[0]?.metrics).toMatchObject({ toolCalls: 6, checks: 4, retries: 1, recoveries: 1 });
 });
 
-test('menerima koreksi dan persetujuan eksplisit dalam dua bahasa, bukan arahan sintetis', async () => {
+test('recognize explicit corrections and approvals in English and Indonesian but ignore synthetic instructions', async () => {
   for (const [reply, bad] of [['Hasil sebelumnya masih salah.', true], ["That didn't work.", true],
   ['Sudah sesuai.', false], ['That fixed it!', false], ['Tambahkan filter', undefined]] as const) {
     const session = await parseSession(journal([
@@ -285,7 +285,7 @@ test('menerima koreksi dan persetujuan eksplisit dalam dua bahasa, bukan arahan 
   }
 });
 
-test('tidak mencampur model dan jenis tugas, serta tidak menyimpan teks mentah', async () => {
+test('keep models and task types separate without storing raw text', async () => {
   const session = await parseSession(journal([
     message('user', 'Buat dokumentasi pribadi'), assistant(), message('assistant', [], { model: 'm2' }),
     message('user', 'Fix bug and add a feature'), message('assistant', [], { model: 'isi pesan pribadi' }),

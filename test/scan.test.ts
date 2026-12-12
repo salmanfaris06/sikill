@@ -27,7 +27,7 @@ function transcript(path: string, id: string) {
   ].map(entry => JSON.stringify({ ...entry, timestamp: time })).join('\n') + '\n';
 }
 
-test('data pribadi tidak masuk cache, skill lokal dan subagen tetap terpisah saat berkas berubah', async () => {
+test('cache excludes private text and keeps local skills and subagents separate across file changes', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'sikill-'));
   try {
     const sessions = join(dir, 'sessions');

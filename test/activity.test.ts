@@ -11,7 +11,7 @@ function session(id: string, project: string, ...loads: Load[]): Session {
   return { id, project, loads, tasks: [], subagent: false, incomplete: false, durationMs: null, cost: null };
 }
 
-test('batas inklusif, jam lokal, dan sesi lintas tengah malam tanpa duplikasi', () => {
+test('inclusive boundaries and local hours do not duplicate sessions across midnight', () => {
   const from = at(1, 23), now = at(2, 0);
   const data = activity([
     session('a', 'x', load(now + 1), load(now, 'command'), load(from), load(from - 1), load(now, 'autoload')),
@@ -32,7 +32,7 @@ test('batas inklusif, jam lokal, dan sesi lintas tengah malam tanpa duplikasi', 
   expect(data.projects).toEqual([{ project: 'x', sessions: 2, loads: 4, skills: [{ ...global, loads: 4 }] }]);
 });
 
-test('seluruh riwayat dimulai pada pemuatan paling awal dan hari kosong memutus rentetan', () => {
+test('all-time activity starts at the first load and empty days break streaks', () => {
   const sessions = [session('a', 'x', load(at(4, 8)), load(at(1, 9)), load(at(2, 8)))];
   const data = activity(sessions, -Infinity, at(4, 12));
   expect(data.daily.map(d => d.loads)).toEqual([1, 1, 0, 1]);
@@ -40,7 +40,7 @@ test('seluruh riwayat dimulai pada pemuatan paling awal dan hari kosong memutus 
   expect(activity(sessions, -Infinity, at(5, 0))).toMatchObject({ streak: 0, longest: 2 });
 });
 
-test('tanpa pemuatan, hanya periode terbatas yang menampilkan hari kosong', () => {
+test('without loads only bounded periods show empty days', () => {
   const now = at(2, 0);
   expect(activity([], -Infinity, now)).toEqual({
     total: 0, activeDays: 0, longest: 0, streak: 0, peakHour: null, daily: [], sessions: [], projects: [],
@@ -53,7 +53,7 @@ test('tanpa pemuatan, hanya periode terbatas yang menampilkan hari kosong', () =
   }
 });
 
-test('nama sama dengan sumber berbeda tetap terpisah pada tiap peringkat', () => {
+test('each ranking separates skills with the same name from different sources', () => {
   const now = at(2, 9);
   const projectLoad = { ...load(now), ...local };
   const data = activity([

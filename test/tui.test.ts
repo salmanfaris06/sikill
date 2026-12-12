@@ -31,29 +31,29 @@ async function terminal(get: GetReport = getReport, motion = false) {
   };
 }
 
-test('ringkasan interaktif, jam lokal, sesi, proyek, tren dan bantuan', async () => {
+test('navigate the overview, local hours, sessions, projects, trends and help', async () => {
   await using ui = await terminal();
-  const overview = await ui.waitForFrame(text => text.includes('Peringkat · sesi unik'));
-  expect(overview).toContain('1 sesi · 2 skill · 3 muat');
+  const overview = await ui.waitForFrame(text => text.includes('Ranking · unique sessions'));
+  expect(overview).toContain('1 session · 2 skills · 3 loads');
   expect(overview).toContain('audit');
-  expect(overview).toContain('gerak:mati');
-  expect(await ui.frame('m')).toContain('gerak:aktif');
-  expect(await ui.frame('t')).toContain('Tren · sesi unik');
-  expect(await ui.frame('ESCAPE', '8', 'RETURN')).toContain('puncak 2');
+  expect(overview).toContain('motion:off');
+  expect(await ui.frame('m')).toContain('motion:on');
+  expect(await ui.frame('t')).toContain('Trend · unique sessions');
+  expect(await ui.frame('ESCAPE', '8', 'RETURN')).toContain('peak 2');
   expect(await ui.frame('END')).toContain('audit · global');
   expect(await ui.frame('ESCAPE', '9')).toContain('proyek-a');
   expect(await ui.frame('RETURN')).toContain('qdpro · lokal');
-  expect(await ui.frame('ESCAPE', 's', 'RETURN')).toContain('ID sesi: sesi-a');
-  expect(await ui.frame('ESCAPE', 'a')).toContain('[a Statistik]');
-  expect(await ui.frame('[', 'RETURN')).toContain('Detail · 2026-05-14');
+  expect(await ui.frame('ESCAPE', 's', 'RETURN')).toContain('Session ID: sesi-a');
+  expect(await ui.frame('ESCAPE', 'a')).toContain('[a Stats]');
+  expect(await ui.frame('[', 'RETURN')).toContain('Details · 2026-05-14');
   expect(await ui.frame('ESCAPE')).toContain('▣ 2026-05-14');
-  expect(await ui.frame('4')).toContain('Bukti belum cukup');
-  expect(await ui.frame('?')).toContain('Bantuan · Sikill');
-  expect(await ui.frame('ESCAPE', 'o', 'd', 'HOME', 'RETURN')).toContain('7 hari');
-  expect(await ui.frame('p', 'END', 'RETURN')).toContain('7 hari · proyek-a');
+  expect(await ui.frame('4')).toContain('Not enough evidence');
+  expect(await ui.frame('?')).toContain('Help · Sikill');
+  expect(await ui.frame('ESCAPE', 'o', 'd', 'HOME', 'RETURN')).toContain('7 days');
+  expect(await ui.frame('p', 'END', 'RETURN')).toContain('7 days · proyek-a');
 });
 
-test('Impact memakai tugas unik, membuka bukti pasangan, lalu mengikuti periode', async () => {
+test('Impact counts unique tasks, shows pair evidence and follows the selected period', async () => {
   const sample: Snapshot = {
     ...data, sessions: [{
       ...data.sessions[0], loads: [...data.sessions[0].loads, { name: 'lama', source: 'lokal', via: 'read', at: at - 15 * 86_400_000 }],
@@ -66,32 +66,32 @@ test('Impact memakai tugas unik, membuka bukti pasangan, lalu mengikuti periode'
   await using ui = await terminal(async (days, project) => buildReport(sample, days, project, at));
   await ui.waitForFrame(text => text.includes('audit'));
   const impact = await ui.frame('i');
-  expect(impact).toContain('Bukti: 1/2 tugas');
+  expect(impact).toContain('Evidence: 1/2 tasks');
   expect(impact).toContain('lama');
-  expect(await ui.frame('RETURN')).toContain('Detail · audit');
-  expect(await ui.frame('ESCAPE', 'd', 'HOME', 'RETURN')).toContain('Bukti: 1/1 tugas');
+  expect(await ui.frame('RETURN')).toContain('Details · audit');
+  expect(await ui.frame('ESCAPE', 'd', 'HOME', 'RETURN')).toContain('Evidence: 1/1 task ·');
   ui.resize(36, 11);
   const narrow = await ui.frame();
   expect(narrow).toContain('audit');
   expect(narrow).not.toContain('lama');
-  expect(narrow).toContain('q keluar');
+  expect(narrow).toContain('q quit');
   ui.resize(80, 24);
-  expect(await ui.frame('7', 'RETURN')).toContain('Kombinasi lengkap dalam satu tugas.');
-  expect(await ui.frame('ESCAPE', '5', 'RETURN')).toContain('Pasangan ini juga dihitung');
+  expect(await ui.frame('7', 'RETURN')).toContain('Full set of skills loaded in one task.');
+  expect(await ui.frame('ESCAPE', '5', 'RETURN')).toContain('This pair also counts');
 });
 
-test('pencarian tetap terisolasi dari pintasan saat terminal berubah ukuran', async () => {
+test('search keeps keyboard shortcuts isolated during terminal resizing', async () => {
   await using ui = await terminal();
   await ui.waitForFrame(text => text.includes('audit'));
   ui.resize(36, 11);
   const narrow = await ui.frame();
-  expect(narrow).toContain('Sesi');
-  expect(narrow).toContain('q keluar');
+  expect(narrow).toContain('Sessions');
+  expect(narrow).toContain('q quit');
   await ui.frame('/');
   await ui.mockInput.typeText('qdp');
   ui.resize(31, 10);
   const tiny = await ui.frame();
-  expect(tiny).toContain('Esc batal cari');
+  expect(tiny).toContain('Esc cancel search');
   expect(tiny).not.toContain('qdp');
   ui.resize(60, 12);
   expect(await ui.frame()).toContain('qdp');
@@ -101,39 +101,39 @@ test('pencarian tetap terisolasi dari pintasan saat terminal berubah ukuran', as
   expect(await ui.frame('ESCAPE')).toContain('audit');
 });
 
-test('keluar membatalkan pemindaian yang belum selesai', async () => {
+test('quitting cancels the pending scan', async () => {
   let stopped = false;
   await using ui = await terminal(async (_days, _project, _refresh, signal) => {
     const { promise, reject } = Promise.withResolvers<never>();
     signal!.addEventListener('abort', () => { stopped = true; reject(signal!.reason); }, { once: true });
     return promise;
   }, true);
-  expect(await ui.frame()).toContain('Memuat');
+  expect(await ui.frame()).toContain('Loading');
   ui.mockInput.pressKey('q');
   await ui.closed;
   expect(stopped).toBe(true);
 });
 
-test('pindai manual mempertahankan data, gagal ganti periode lalu coba lagi pada target yang sama', async () => {
+test('refresh retains data and retries a failed period change with the same target', async () => {
   const gate = Promise.withResolvers<void>();
   let calls = 0;
   await using ui = await terminal(async (...args) => {
     ++calls;
     if (calls === 2) await gate.promise;
-    if (calls === 3) throw new Error('izin baca');
+    if (calls === 3) throw new Error('Permission denied');
     return getReport(...args);
   }, true);
   await ui.waitForFrame(text => text.includes('audit'));
   const busy = await ui.frame('ARROW_DOWN', 'r');
   gate.resolve();
-  expect(busy).toContain('Memuat');
+  expect(busy).toContain('Loading');
   expect(busy).toContain('audit');
-  await ui.waitForFrame(text => !text.includes('Memuat'));
-  expect(await ui.frame('RETURN')).toContain('Detail · qdpro');
+  await ui.waitForFrame(text => !text.includes('Loading'));
+  expect(await ui.frame('RETURN')).toContain('Details · qdpro');
   const failed = await ui.frame('ESCAPE', 'd', 'HOME', 'RETURN');
-  expect(failed).toContain('Gagal memuat 7 hari');
-  expect(failed).toContain('30 hari · Semua proyek');
+  expect(failed).toContain('Could not load 7 days');
+  expect(failed).toContain('30 days · All projects');
   await ui.frame('r');
-  await ui.waitForFrame(text => text.includes('7 hari · Semua proyek') && text.includes('audit'));
+  await ui.waitForFrame(text => text.includes('7 days · All projects') && text.includes('audit'));
   expect(calls).toBe(4);
 });

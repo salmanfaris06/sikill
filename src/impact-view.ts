@@ -2,17 +2,17 @@ import type { Comparison, Counts, Exploratory, Indicator, OutcomeSummary, Row, S
 import { amount, cell, clip, indicators, kinds, points, skillList, source, wrap, type Line } from './view';
 
 const actions = {
-  insufficient: 'Kumpulkan bukti', retain: 'Pertahankan sementara',
-  review: 'Tinjau', improve: 'Prioritaskan perbaikan',
+  insufficient: 'Gather evidence', retain: 'Keep for now',
+  review: 'Review', improve: 'Prioritize fixes',
 };
 const shortActions = {
-  insufficient: 'Kumpulkan', retain: 'Lanjutkan', review: 'Tinjau', improve: 'Perbaiki',
+  insufficient: 'Gather', retain: 'Keep', review: 'Review', improve: 'Fix',
 };
 const reasons = {
-  insufficient: 'Belum ada indikator setara dengan minimal 10 tugas terukur di tiap kelompok.',
-  retain: 'Ada indikator setara dengan minimal 10 tugas terukur di tiap kelompok. Tidak ada sinyal tinjauan.',
-  review: 'Pada kelompok setara, proporsi hasil buruk dengan skill lebih tinggi minimal 20 poin persentase.',
-  improve: 'Sinyal tinjauan konsisten di minimal 2 proyek. Verifikasi secara manual sebelum mengubah skill.',
+  insufficient: 'No exact comparison has at least 10 measured tasks in each group for the same indicator.',
+  retain: 'At least one exact comparison has 10 or more measured tasks in each group. None triggered a review.',
+  review: 'In an exact comparison, the adverse outcome rate was at least 20 percentage points higher with this skill.',
+  improve: 'At least two projects show a consistent review signal. Check the evidence manually before changing the skill.',
 };
 
 function percent(part: number, total: number): string {
@@ -27,18 +27,18 @@ export function impactLine(width: number, row?: Row): string {
   const data = row?.impact;
   const full = width >= 56;
   const originWidth = width >= 86 ? Math.min(32, Math.floor(width / 4)) : 0;
-  const origin = originWidth ? cell(row ? source(row) : 'Sumber', originWidth - 1) + ' ' : '';
-  const count = data ? `${data.observed}/${data.tasks}` : row ? '—' : full ? 'Teramati/tugas' : 'Bukti';
+  const origin = originWidth ? cell(row ? source(row) : 'Source', originWidth - 1) + ' ' : '';
+  const count = data ? `${data.observed}/${data.tasks}` : row ? '—' : full ? 'Observed/tasks' : 'Observed';
   const rate = data ? percent(data.observed, data.tasks) : row ? '—' : '%';
-  const label = data ? (full ? actions : shortActions)[data.recommendation] : row ? '—' : full ? 'Rekomendasi' : 'Saran';
-  const action = cell(label, full ? 22 : 9);
+  const label = data ? (full ? actions : shortActions)[data.recommendation] : row ? '—' : full ? 'Recommendation' : 'Action';
+  const action = cell(label, full ? 16 : 9);
   const countWidth = Math.min(width - action.length - originWidth - 12, Math.max(full ? 14 : 9, count.length));
   const name = cell(row ? row.name : 'Skill', width - originWidth - action.length - countWidth - 7);
   return `${name} ${origin}${clip(count, countWidth).padStart(countWidth)} ${rate.padStart(4)} ${action}`;
 }
 
 function result({ bad, known }: Counts): string {
-  return known ? `${bad}/${known} (${percent(bad, known)})` : 'belum terukur';
+  return known ? `${bad}/${known} (${percent(bad, known)})` : 'not measured';
 }
 
 type AddLine = (text: string, tone?: Line['tone']) => void;
@@ -51,15 +51,16 @@ function writer(lines: Line[], width: number): AddLine {
 
 function outcomes(summary: OutcomeSummary, add: AddLine) {
   const { tasks, observed, incomplete } = summary;
-  add(`Hasil teramati: ${observed}/${tasks} tugas (${percent(observed, tasks)})`, 'accent');
-  add(`Hasil belum diketahui: ${tasks - observed} tugas, termasuk ${incomplete} dari sesi tidak lengkap.`);
+  const unknown = tasks - observed;
+  add(`Observed outcomes: ${observed}/${tasks} ${tasks === 1 ? 'task' : 'tasks'} (${percent(observed, tasks)})`, 'accent');
+  add(`Unknown outcomes: ${unknown} ${unknown === 1 ? 'task' : 'tasks'}, including ${incomplete} from incomplete sessions.`);
   if (!observed) return;
-  add('Hasil buruk per indikator (buruk/terukur)', 'accent');
-  if (summary.outcomes.testCommand) add('Status perintah tes dan hasil tes dihitung terpisah.', 'muted');
+  add('Adverse outcomes by indicator (adverse/measured)', 'accent');
+  if (summary.outcomes.testCommand) add('Test command status and test results count separately.', 'muted');
   for (const key of Object.keys(indicators) as Indicator[]) {
     const count = summary.outcomes[key];
     if (!count?.known) continue;
-    add(`${indicators[key]}: ${result(count)} · ${tasks - count.known} belum diketahui`);
+    add(`${indicators[key]}: ${result(count)} · ${tasks - count.known} unknown`);
   }
 }
 
@@ -67,81 +68,81 @@ export function combinationEvidence(summary: OutcomeSummary, width: number): Lin
   const lines: Line[] = [];
   const add = writer(lines, width);
   outcomes(summary, add);
-  add('Hasil ini menggambarkan tugas dengan kombinasi tersebut. Penyebabnya belum diketahui.', 'muted');
+  add('These outcomes describe tasks that used this combination. They do not establish the cause.', 'muted');
   return lines;
 }
 
 function metrics(data: SkillImpact, add: AddLine) {
-  add('Rerata per tugas · n = jumlah tugas terukur', 'accent');
-  add('Angka mencakup seluruh tugas, bukan biaya khusus skill. Sesi tidak lengkap tidak dihitung.', 'muted');
+  add('Averages per task · n = measured tasks', 'accent');
+  add('Metrics cover the whole task, not just this skill. They exclude incomplete sessions.', 'muted');
   function metric(key: keyof TaskMetrics, label: string, showTotal = false) {
     const { total, known } = data.metrics[key];
-    if (!known) return add(`${label}: belum terukur (n=0)`, 'muted');
+    if (!known) return add(`${label}: not measured (n=0)`, 'muted');
     const mean = total / known;
     const value = key === 'cost' ? `USD ${amount.format(mean)}` : key === 'durationMs'
-      ? `${amount.format(mean / 1000)} detik` : mean.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+      ? `${amount.format(mean / 1000)} seconds` : mean.toLocaleString('en-US', { maximumFractionDigits: 2 });
     add(`${label}: ${value} (n=${known})${showTotal ? ` · total ${total}` : ''}`);
   }
-  metric('tokens', 'Token');
-  metric('cost', 'Estimasi biaya');
-  metric('durationMs', 'Durasi');
-  metric('toolCalls', 'Panggilan alat');
-  add('Pemeriksaan setelah kombinasi akhir dimuat', 'accent');
-  metric('checks', 'Selesai', true);
-  metric('retries', 'Diulang setelah gagal', true);
-  metric('recoveries', 'Berhasil setelah gagal', true);
+  metric('tokens', 'Tokens');
+  metric('cost', 'Estimated cost');
+  metric('durationMs', 'Duration');
+  metric('toolCalls', 'Tool calls');
+  add('Checks after the final combination loaded', 'accent');
+  metric('checks', 'Completed', true);
+  metric('retries', 'Retried after failure', true);
+  metric('recoveries', 'Passed after failure', true);
 }
 
-const matches = { exact: 'Setara', similar: 'Serupa', unmatched: 'Tanpa pembanding' };
+const matches = { exact: 'Exact', similar: 'Similar', unmatched: 'No match' };
 
 function comparison(c: Comparison | Exploratory, add: AddLine) {
-  const match = 'match' in c ? matches[c.match] : 'Eksploratif';
+  const match = 'match' in c ? matches[c.match] : 'Exploratory';
   const review = 'review' in c && c.review;
-  add(`${review ? '! Tinjau · ' : ''}${match} · ${indicators[c.indicator]} · ${c.project} · ${kinds[c.kind] ?? c.kind} · ${c.model}`,
+  add(`${review ? '! Needs review · ' : ''}${match} · ${indicators[c.indicator]} · ${c.project} · ${kinds[c.kind] ?? c.kind} · ${c.model}`,
     review ? 'warning' : 'accent');
   if ('match' in c) {
-    add(`Pendamping: ${skillList(c.companions)}`);
-    if (c.match === 'similar') add(`Skill pembanding: ${skillList(c.controlSkills)}`);
+    add(`Companion skills: ${skillList(c.companions)}`);
+    if (c.match === 'similar') add(`Comparison skills: ${skillList(c.controlSkills)}`);
   }
   for (const key of ['withSkill', 'baseline'] as const) {
     if (key === 'baseline' && 'match' in c && c.match === 'unmatched') return;
     const group = c[key];
-    const unknown = 'unknown' in group ? ` · ${group.unknown} belum diketahui` : '';
-    add(`${key === 'withSkill' ? 'Dengan' : 'Tanpa'} skill: ${result(group)}${unknown}`);
+    const unknown = 'unknown' in group ? ` · ${group.unknown} unknown` : '';
+    add(`${key === 'withSkill' ? 'With' : 'Without'} skill: ${result(group)}${unknown}`);
   }
-  if (c.delta === null) add('Selisih belum diketahui. Salah satu kelompok belum terukur.', 'muted');
+  if (c.delta === null) add('Difference unknown. At least one group has no measurements.', 'muted');
   else {
-    add(`Selisih hasil buruk: ${points.format(c.delta)} poin persentase`);
-    if (c.withSkill.known < 10 || c.baseline.known < 10) add('Sampel kecil: kurang dari 10 tugas terukur di salah satu kelompok.', 'warning');
+    add(`Difference in adverse outcome rates: ${points.format(c.delta)} percentage points`);
+    if (c.withSkill.known < 10 || c.baseline.known < 10) add('Small sample: at least one group has fewer than 10 measured tasks.', 'warning');
   }
 }
 
 export function impactDetails(row: Row, width: number): Line[] {
   const lines: Line[] = [];
   const add = writer(lines, width);
-  if (Bun.stringWidth(row.name) + 'Detail · '.length > width) add(row.name, 'accent');
-  add(`Sumber: ${source(row)} · ${row.sessions} sesi · ${row.loads} pemuatan`);
+  if (Bun.stringWidth(row.name) + 'Details · '.length > width) add(row.name, 'accent');
+  add(`Source: ${source(row)} · Main sessions: ${row.sessions} · Loads: ${row.loads}`);
   const data = row.impact;
   if (!data) {
-    add('Data dampak belum tersedia.', 'muted');
+    add('Impact data unavailable.', 'muted');
     return lines;
   }
   const { recommendation } = data;
   add(actions[recommendation], recommendation === 'review' || recommendation === 'improve' ? 'warning' : 'accent');
   add(reasons[recommendation]);
   outcomes(data, add);
-  add(`Layak dikelompokkan menurut proyek, model dan jenis: ${data.eligible} tugas.`);
+  add(`Tasks eligible for grouping by project, model and task type: ${data.eligible}`);
   metrics(data, add);
-  add('Perbandingan hasil buruk', 'accent');
-  add('Proyek, model, dan jenis tugas sama. Selisih = dengan skill dikurangi tanpa skill. Selisih tidak membuktikan sebab-akibat.', 'muted');
-  add('Eksploratif · pendamping bebas', 'accent');
-  add('Perbedaan skill lain bisa memengaruhi hasil. Perbandingan ini tidak menentukan rekomendasi.', 'muted');
-  if (!data.exploratory.length) add('Belum ada indikator terukur di kedua kelompok.');
+  add('Adverse outcome comparisons', 'accent');
+  add('The project, model and task type match. Difference = rate with skill minus rate without skill. This does not prove causation.', 'muted');
+  add('Exploratory · companion skills may differ', 'accent');
+  add('Other skills may affect the outcome. These comparisons do not affect the recommendation.', 'muted');
+  if (!data.exploratory.length) add('No indicator has measurements in both groups.');
   for (const c of data.exploratory) comparison(c, add);
-  add('Setara dan serupa', 'accent');
-  add('Setara: pendamping sama. Tinjau jika tiap kelompok punya ≥10 tugas terukur dan selisih ≥20 poin persentase.', 'muted');
-  add('Serupa: skill rutin juga berbeda. Perbandingan ini tidak menentukan rekomendasi.', 'muted');
-  if (!row.comparisons.length) add('Belum ada kelompok tugas yang dapat dibandingkan.');
+  add('Exact and similar matches', 'accent');
+  add('Exact: companion skills match. Review if each group has ≥10 measured tasks and the difference is ≥20 percentage points.', 'muted');
+  add('Similar: routine skills also differ. These comparisons do not affect the recommendation.', 'muted');
+  if (!row.comparisons.length) add('No comparable task groups yet.');
   for (const c of row.comparisons) comparison(c, add);
   return lines;
 }

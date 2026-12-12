@@ -18,7 +18,7 @@ function snapshot(...sessions: Session[]): Snapshot {
   return { sessions, warnings: 0, inventory: [{ ...skill, project: null }] };
 }
 
-test('lima pemuatan lintas dua hari, duplikat sesi dan subagen tidak menaikkan peringkat', () => {
+test('five loads over two days, duplicate sessions and subagents do not inflate ranking', () => {
   const a = session('a', [{ ...load, at: now - day }, load, load, load, load]);
   const data = snapshot(a, a, { ...session('b', [load]), subagent: true },
     session('c', [{ ...load, source: 'project' }]));
@@ -37,7 +37,7 @@ test('lima pemuatan lintas dua hari, duplikat sesi dan subagen tidak menaikkan p
   expect(report.durationMs).toBe(1000);
 });
 
-test('peringatan global terpisah dari sesi tidak lengkap dengan pemuatan dalam filter', () => {
+test('separate global warnings from incomplete sessions with matching loads', () => {
   const partial = { ...session('x', [load]), incomplete: true };
   const data = snapshot(partial, partial, { ...partial, id: 'other', project: 'b' },
     { ...partial, id: 'old', loads: [{ ...load, at: now - 9 * day }] },
@@ -49,7 +49,7 @@ test('peringatan global terpisah dari sesi tidak lengkap dengan pemuatan dalam f
   expect(report.activity.total).toBe(1);
 });
 
-test('periode memakai hari kalender lokal dan inventaris sesuai proyek', () => {
+test('periods use local calendar days and inventory follows the project filter', () => {
   const data = snapshot(session('old', [{ ...load, at: now - 30 * day }]),
     { ...session('other', [load]), project: 'b' }, session('future', [{ ...load, at: now + 1 }]));
   data.inventory.push({ name: 'x', source: 'x', project: 'b' });
@@ -63,13 +63,13 @@ test('periode memakai hari kalender lokal dan inventaris sesuai proyek', () => {
   }
 });
 
-test('skill pendamping di luar periode tidak menambah sesi bersama', () => {
+test('companion skills outside the period do not increase shared sessions', () => {
   const data = snapshot(session('mix', [load, { ...load, name: 'second', at: now - 20 * day }]));
   expect(buildReport(data, 7, null, now).main[0].shared).toBe(0);
   expect(buildReport(data, 30, null, now).main.map(row => row.shared)).toEqual([1, 1]);
 });
 
-test('tugas bersama dipisahkan dari tugas tunggal dan tugas rancu tidak dinilai', () => {
+test('separate multi-skill tasks from single-skill tasks and skip ambiguous tasks', () => {
   const mixed = session('mix', [load, { ...load, name: 'second', source: 'other' }]);
   const unclear = session('unclear', [load]);
   unclear.tasks[0].kind = null;
@@ -82,7 +82,7 @@ test('tugas bersama dipisahkan dari tugas tunggal dan tugas rancu tidak dinilai'
   expect(row.comparisons.find(c => c.companions.length)?.withSkill.refs).toEqual(['mix']);
 });
 
-test('ambang inklusif 10 tugas dan 20 poin, bukan persentase relatif atau sampel gabungan', () => {
+test('apply inclusive thresholds of 10 tasks per group and 20 percentage points', () => {
   const data = snapshot();
   for (let i = 0; i < 10; i++) {
     data.sessions.push(session(`with-${i}`, [load], i < 6));
@@ -113,7 +113,7 @@ test('ambang inklusif 10 tugas dan 20 poin, bukan persentase relatif atau sampel
 const helper: Load = { ...load, name: 'helper', source: 'helper-path' };
 const third: Load = { ...load, name: 'third', source: 'third-path' };
 
-test('pola rutin memakai 80% sesi utama aktif dan mengikuti filter, bukan total pemuatan', () => {
+test('routine skills use 80% of filtered active main sessions rather than load counts', () => {
   const data = snapshot(session('empty', []), { ...session('sub', [load]), subagent: true });
   for (let i = 0; i < 9; i++) data.sessions.push(session(`s${i}`, i < 8 ? [load] : [helper, helper]));
   expect(buildReport(data, 30, null, now).main[0].category).toBeNull();
@@ -127,7 +127,7 @@ test('pola rutin memakai 80% sesi utama aktif dan mengikuti filter, bukan total 
   expect(buildReport(data, 30, null, now).main[0].category).toBe('specific');
 });
 
-test('pasangan dan kombinasi lengkap dihitung per tugas tanpa duplikat atau gabungan lintas tugas', () => {
+test('count unique pairs and full combinations within each task', () => {
   const one = session('one', [load, helper, third, load, helper, load, third]);
   const task = one.tasks[0];
   one.tasks = [{ ...task, loadCount: 4 }, { ...task, firstLoad: 4, loadCount: 2 }, { ...task, firstLoad: 6, loadCount: 1 }];
@@ -144,7 +144,7 @@ test('pasangan dan kombinasi lengkap dihitung per tugas tanpa duplikat atau gabu
   expect(buildReport(snapshot(boundary), 7, null, now).pairs).toEqual([]);
 });
 
-test('A+B lawan A dapat memicu tinjauan B, tetapi A+B lawan tanpa skill tidak', () => {
+test('A+B versus A can flag B for review, but A+B versus no skills cannot', () => {
   const data = snapshot();
   for (let i = 0; i < 10; i++) {
     data.sessions.push(session(`both-${i}`, [helper, load], i < 4), session(`a-${i}`, [load], i < 2), session(`empty-${i}`, []));
@@ -164,7 +164,7 @@ test('A+B lawan A dapat memicu tinjauan B, tetapi A+B lawan tanpa skill tidak', 
   }]);
 });
 
-test('perbedaan rutin saja bersifat eksploratif, perbedaan spesifik tidak boleh menjadi pembanding', () => {
+test('only routine skill differences qualify for similar comparisons', () => {
   const data = snapshot();
   for (let i = 0; i < 10; i++) {
     data.sessions.push(session(`both-${i}`, [load, helper], true), session(`none-${i}`, []), session(`other-${i}`, [third]));
@@ -176,7 +176,7 @@ test('perbedaan rutin saja bersifat eksploratif, perbedaan spesifik tidak boleh 
   expect(b.comparisons[0]).toMatchObject({ match: 'similar', delta: 100, controlSkills: [], review: false });
 });
 
-test('bukti deskriptif terpisah dari tugas yang bisa dibandingkan dan metrik yang hilang', () => {
+test('separate descriptive evidence from comparable tasks and missing metrics', () => {
   const repeated = session('repeat', [load, load, helper]);
   repeated.tasks[0].metrics = { tokens: 432, cost: 0, durationMs: null, toolCalls: 3, checks: 2, retries: 1, recoveries: 1 };
   repeated.tasks[0].outcomes = { tests: false, build: true };
@@ -208,7 +208,7 @@ test('bukti deskriptif terpisah dari tugas yang bisa dibandingkan dan metrik yan
   expect(report.subagents[0].impact).toBeUndefined();
 });
 
-test('eksplorasi menggabungkan pendamping berbeda tetapi tidak mencampur proyek, jenis, model dan indikator', () => {
+test('exploratory comparisons pool companions but keep projects, task types, models and indicators separate', () => {
   const data = snapshot(session('ah', [load, helper], true), session('at', [load, third]),
     session('both', [helper, third]), session('baseline', [third]), session('no-test', [helper]));
   data.sessions[4].tasks[0].outcomes = { lint: true };
@@ -228,7 +228,7 @@ test('eksplorasi menggabungkan pendamping berbeda tetapi tidak mencampur proyek,
   expect(row.impact?.recommendation).toBe('insufficient');
 });
 
-test('indikasi eksploratif besar tidak memicu rekomendasi dari pembanding tak setara', () => {
+test('large exploratory differences cannot trigger recommendations without an exact match', () => {
   const data = snapshot();
   for (let i = 0; i < 12; i++) {
     data.sessions.push(session(`a${i}`, [load, helper], true), session(`b${i}`, [third]));
@@ -238,7 +238,7 @@ test('indikasi eksploratif besar tidak memicu rekomendasi dari pembanding tak se
   expect(report.main.find(row => row.name === skill.name)?.impact?.exploratory[0].delta).toBe(100);
 });
 
-test('prioritas perbaikan perlu sinyal setara berulang pada indikator sama di proyek berbeda', () => {
+test('prioritize fixes only when the same matched indicator triggers in multiple projects', () => {
   const data = snapshot();
   for (const project of ['a', 'b']) {
     for (let i = 0; i < 10; i++) {
@@ -256,7 +256,7 @@ test('prioritas perbaikan perlu sinyal setara berulang pada indikator sama di pr
   expect(buildReport(data, 30, 'a', now).main[0].impact?.recommendation).toBe('review');
 });
 
-test('pemuatan di luar tugas tetap muncul tanpa menyiratkan hasil nol atau membuat tugas semu', () => {
+test('show loads outside tasks without inferring zero outcomes or inventing tasks', () => {
   const orphan = session('orphan', [load]);
   orphan.tasks = [];
   const row = buildReport(snapshot(orphan), 30, null, now).main[0];

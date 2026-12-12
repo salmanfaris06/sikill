@@ -1,124 +1,133 @@
-# Sikill: penggunaan skill dan sinyal kualitas di OMP
+# Sikill: skill usage and quality signals in OMP
 
-Sikill dirancang untuk membantu satu pengguna memilih skill yang perlu dipertahankan, diperbaiki, atau dinonaktifkan. **Frekuensi dihitung per sesi. Kualitas dibandingkan per tugas.** Riwayat OMP dapat menunjukkan apa yang terjadi setelah instruksi dimuat, tetapi tidak membuktikan bahwa skill menyebabkan hasilnya.
+Sikill helps individual users decide which skills to keep, improve, or disable. **Count usage by session. Compare quality by task.** OMP history can show what happened after a skill's instructions loaded. It can't establish that the skill caused the outcome.
 
-## Fakta dari sumber primer
+## Findings from primary sources
 
-### Apa yang bisa diambil dari Tokscale
+### What Sikill can learn from Tokscale
 
-Tokscale memakai pembaca khusus tiap klien. Untuk OMP, Tokscale [membaca sesi utama dan subagen secara terpisah](https://github.com/junhoyeo/tokscale/blob/292f84c4881560a3a77c492b2409b45fa56ac4a1/crates/tokscale-core/src/sessions/omp.rs#L1-L29) dan mengambil [data `usage` dari pesan asisten](https://github.com/junhoyeo/tokscale/blob/292f84c4881560a3a77c492b2409b45fa56ac4a1/crates/tokscale-core/src/sessions/pi.rs#L735-L745). Untuk Codex, [dua catatan token bisa mewakili satu respons](https://github.com/junhoyeo/tokscale/blob/292f84c4881560a3a77c492b2409b45fa56ac4a1/crates/tokscale-core/src/sessions/codex.rs#L83-L86). Tokscale menyeragamkan data dalam [`UnifiedMessage`](https://github.com/junhoyeo/tokscale/blob/292f84c4881560a3a77c492b2409b45fa56ac4a1/crates/tokscale-core/src/sessions/mod.rs#L148-L187), lalu [merangkum token, pesan, biaya, dan asal nilai biaya](https://github.com/junhoyeo/tokscale/blob/292f84c4881560a3a77c492b2409b45fa56ac4a1/crates/tokscale-core/COST_PROVENANCE.md#L3-L22).
+Tokscale has a separate reader for each client. For OMP, it [reads main sessions and subagent sessions separately](https://github.com/junhoyeo/tokscale/blob/292f84c4881560a3a77c492b2409b45fa56ac4a1/crates/tokscale-core/src/sessions/omp.rs#L1-L29) and extracts [`usage` data from assistant messages](https://github.com/junhoyeo/tokscale/blob/292f84c4881560a3a77c492b2409b45fa56ac4a1/crates/tokscale-core/src/sessions/pi.rs#L735-L745). In Codex, [two token records can represent a single response](https://github.com/junhoyeo/tokscale/blob/292f84c4881560a3a77c492b2409b45fa56ac4a1/crates/tokscale-core/src/sessions/codex.rs#L83-L86). Tokscale converts the records to a common format, [`UnifiedMessage`](https://github.com/junhoyeo/tokscale/blob/292f84c4881560a3a77c492b2409b45fa56ac4a1/crates/tokscale-core/src/sessions/mod.rs#L148-L187), then [summarizes tokens, messages, costs, and the source of each cost figure](https://github.com/junhoyeo/tokscale/blob/292f84c4881560a3a77c492b2409b45fa56ac4a1/crates/tokscale-core/COST_PROVENANCE.md#L3-L22).
 
-Pola yang bisa dipakai ulang ialah membaca per klien, menyamakan arti peristiwa, lalu menghapus duplikat sebelum menghitung. Total token satu respons tidak menunjukkan skill mana yang memengaruhi hasilnya.
+Sikill can follow the same approach. Read each client's format, map equivalent events to common definitions, then remove duplicates before counting. The token count for a response doesn't tell us which skill influenced the outcome.
 
-### Empat tingkat bukti
+### Four levels of evidence
 
-[Spesifikasi Agent Skills](https://agentskills.io/specification#progressive-disclosure) memisahkan metadata, isi `SKILL.md`, dan berkas pendukung. [Panduan integrasi](https://agentskills.io/client-implementation/adding-skills-support#step-4-activate-skills) menjelaskan bahwa klien bisa menyisipkan instruksi langsung tanpa panggilan baca.
+The [Agent Skills specification](https://agentskills.io/specification#progressive-disclosure) distinguishes metadata, the contents of `SKILL.md`, and supporting files. The [integration guide](https://agentskills.io/client-implementation/adding-skills-support#step-4-activate-skills) explains how a client can insert instructions directly without a read call.
 
-| Status yang disarankan | Bukti minimum | Yang belum terbukti |
+| Proposed status | Minimum evidence | What this doesn't prove |
 | --- | --- | --- |
-| Tersedia | Klien mengizinkan skill untuk sesi dan pemanggil tersebut. | Pengguna atau model memilihnya. |
-| Diminta | Klien mengenali perintah pengguna atau agen meminta instruksi. | Pemuatan berhasil. |
-| Dimuat | Klien menyisipkan isi instruksi atau alat mengembalikannya ke konteks. Tandai jika terpotong. | Agen mengikuti instruksi. |
-| Diterapkan | Tindakan atau hasil memenuhi aturan spesifik yang dapat diperiksa, misalnya laporan mencantumkan bukti untuk setiap temuan. | Skill menyebabkan perbaikan. |
+| Available | The client allows the caller to use the skill in this session. | The user or model selected it. |
+| Requested | The client recognized a user command or the agent requested the instructions. | The instructions loaded successfully. |
+| Loaded | The client inserted the instructions into context or a tool returned them to context. Flag any truncation. | The agent followed the instructions. |
+| Applied | An action or output meets a specific, verifiable rule. For example, a report cites evidence for each finding. | The skill caused an improvement. |
 
-### Bukti pemuatan dalam JSONL OMP
+### Evidence of skill loads in OMP JSONL files
 
-Lokasi bawaan ialah [`~/.omp/agent/sessions/<encoded-cwd>/<timestamp>_<sessionId>.jsonl`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L39-L47). Berkas baru dapat dimulai dengan baris `title`. Cari [header `type: "session"`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L65-L106) untuk `id`, `version`, dan `cwd`. `session_init.skills` adalah [daftar skill yang diizinkan untuk subagen](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L536-L538), bukan bukti pemuatan instruksi.
+OMP stores sessions in [`~/.omp/agent/sessions/<encoded-cwd>/<timestamp>_<sessionId>.jsonl`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L39-L47) by default. A new file may start with a `title` line. Look for the [`type: "session"` header](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L65-L106) to get `id`, `version`, and `cwd`. The `session_init.skills` field [lists the skills a subagent can use](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L536-L538). It doesn't show whether their instructions loaded.
 
-| Jalur | Bukti dan aturan hitung |
+| Load mechanism | Evidence and counting rules |
 | --- | --- |
-| `/skill:<nama>` | Cari [`type: "custom_message"`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/coding-agent/src/session/session-entries.ts#L545-L555) dengan [`customType: "skill-prompt"` dan `attribution: "user"`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/coding-agent/src/session/transcript/messages.ts#L349-L352). Periksa keberadaan isi instruksi dan [`details.name` serta `details.path`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/coding-agent/src/session/transcript/messages.ts#L111-L118). Abaikan `excludeFromContext: true`. Teks perintah saja tidak cukup. |
-| `autoloadSkills` | [Subagen menerima `skill-prompt` dengan `display: false`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/coding-agent/src/task/executor.ts#L6387-L6399). Hitung instruksi yang masuk konteks walaupun tersembunyi. Jika asalnya tidak jelas, jangan menganggap pengguna yang meminta. |
-| `read` | Pada `type: "message"`, cari [blok `toolCall` dengan `name: "read"`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/ai/src/types.ts#L1359-L1364) di `message.content` asisten. Pasangkan `id` blok dengan [`message.role: "toolResult"` dan `toolCallId`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/ai/src/types.ts#L1804-L1824) pada cabang yang sama. Periksa `toolName`, `isError: false`, target efektif dan isi hasil. [Nama peran di berkas bukan `tool_result`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L182-L213). |
+| `/skill:<name>` | Look for [`type: "custom_message"`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/coding-agent/src/session/session-entries.ts#L545-L555) with [`customType: "skill-prompt"` and `attribution: "user"`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/coding-agent/src/session/transcript/messages.ts#L349-L352). Check that the message contains the instructions and both [`details.name` and `details.path`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/coding-agent/src/session/transcript/messages.ts#L111-L118). Ignore entries with `excludeFromContext: true`. The command text alone isn't enough. |
+| `autoloadSkills` | [Subagents receive a `skill-prompt` with `display: false`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/coding-agent/src/task/executor.ts#L6387-L6399). Count instructions that enter context even if the client hides them. If the source is unclear, don't assume the user requested them. |
+| `read` | In a `type: "message"` entry, look for a [`toolCall` block with `name: "read"`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/ai/src/types.ts#L1359-L1364) in the assistant's `message.content`. Match the block's `id` to the [`toolCallId` of a message with `message.role: "toolResult"`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/ai/src/types.ts#L1804-L1824) on the same branch. Check `toolName`, `isError: false`, the resolved target, and the contents of the result. [The role name in the file is not `tool_result`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L182-L213). |
 
-Untuk `read`, [`skill://<nama>` menunjuk ke `SKILL.md`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/skills.md#L194-L208). Terima juga `skill://<nama>/SKILL.md` atau jalur langsung bila cocok dengan berkas utama skill yang teridentifikasi. Pertahankan [nama berawalan namespace](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/skills.md#L138-L149). [URI yang sama bisa dilayani MCP](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/skills.md#L236-L240). Jangan mengambil ulang sumber eksternal untuk mengenalinya.
+For `read`, [`skill://<name>` points to `SKILL.md`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/skills.md#L194-L208). Also accept `skill://<name>/SKILL.md` or a direct path if it matches the identified skill's main file. Preserve [namespace prefixes in skill names](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/skills.md#L138-L149). [MCP can serve the same URI](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/skills.md#L236-L240). Don't fetch external resources again to identify them.
 
-Periksa [`details.meta.source`, `resolvedPath`, dan penanda pemotongan](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/tools/read.md#L65-L84). Jangan hitung daftar direktori, berkas pendukung, hasil gagal, atau panggilan tanpa hasil. Jika hasil hanya cuplikan, sudah dipangkas tanpa bukti lain, atau identitas berkas meragukan, catat sebagai bukti tidak lengkap.
+Check [`details.meta.source`, `resolvedPath`, and truncation markers](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/tools/read.md#L65-L84). Don't count directory listings, supporting files, failed results, or calls with no result. Mark the evidence as incomplete if the result contains only an excerpt, if OMP trimmed it and no other evidence remains, or if the file's identity is uncertain.
 
-### Sesi, cabang, dan subagen
+### Sessions, branches, and subagents
 
-- [Setiap entri punya `id` dan `parentId`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L112-L123). `parentId` menunjuk ke entri, bukan sesi induk. [Cabang bisa menyalin riwayat ke ID sesi baru](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L609-L619). Jangan menghubungkan hasil di cabang saudara hanya karena waktunya lebih akhir.
-- [`parentSession` dapat berupa jalur atau ID](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L104-L106). `rewind`, `edit`, dan `retry` dapat menyertakan `branchOf` dan `forkedAt`. [Subagen yang menulis berkas](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/coding-agent/src/task/executor.ts#L5895-L5902) menggunakan `forkTrigger: "task"` dan bisa menyimpan jalur sesi induk. Sesi yang hanya berada di memori tidak tercakup oleh pemindaian berkas.
+- [Each entry has an `id` and a `parentId`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L112-L123). The `parentId` refers to an entry, not the parent session. [A branch can copy history to a new session ID](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L609-L619). Don't match a call to a result on a sibling branch just because the result has a later timestamp.
+- [`parentSession` can be a path or an ID](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L104-L106). A `rewind`, `edit`, or `retry` can include `branchOf` and `forkedAt`. [Subagents that write session files](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/coding-agent/src/task/executor.ts#L5895-L5902) use `forkTrigger: "task"` and may record the parent session's path. File scans miss sessions that exist only in memory.
 
-### Bukti dampak di luar riwayat sesi
+### Evidence of impact beyond session history
 
-[Agent Skills](https://agentskills.io/skill-creation/evaluating-skills#spawning-runs) menganjurkan konteks baru dan masukan identik. [Anthropic `skill-creator`](https://github.com/anthropics/skills/blob/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/skill-creator/SKILL.md#L169-L234) membandingkan skill baru dengan kondisi tanpa skill, atau revisi dengan versi lama. Penilai mencatat bukti per kriteria, durasi, dan token.
+[Agent Skills](https://agentskills.io/skill-creation/evaluating-skills#spawning-runs) recommends starting each run with fresh context and identical inputs. [Anthropic's `skill-creator`](https://github.com/anthropics/skills/blob/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/skill-creator/SKILL.md#L169-L234) compares runs with and without a new skill, or a revised skill against its previous version. Evaluators record evidence for each criterion, along with duration and token counts.
 
-Dalam [SkillsBench](https://arxiv.org/abs/2602.12670), peneliti menguji 87 tugas pada 18 kombinasi model dan perangkat agen. Rata-rata kelulusan naik dari 33,9% menjadi 50,5% dengan skill pilihan peneliti (+16,6 poin persentase). [Analisis ulang data percobaan](https://arxiv.org/abs/2611.33943v2) menemukan bahwa sebagian selisih bergantung pada cara penilaian. Sedikit pengulangan juga menyulitkan deteksi penurunan per tugas.
+In [SkillsBench](https://arxiv.org/abs/2602.12670), researchers tested 87 tasks across 18 combinations of models and agent frameworks. With skills selected by the researchers, the average pass rate rose from 33.9% to 50.5% (+16.6 percentage points). A [reanalysis of the experimental data](https://arxiv.org/abs/2611.33943v2) found that the scoring method accounted for part of the difference. The small number of repeat runs also made it hard to detect regressions on individual tasks.
 
-## Batas bukti
+## Limits of the evidence
 
-- **Tes:** [OMP menandai kegagalan perintah Bash dan batas waktu dengan `isError`](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/tools/bash.md#L95-L115). `details.exitCode` bisa tidak ada saat sukses. Peluncuran proses latar bukan hasil akhir. Perintah yang selesai normal tidak membuktikan ada tes yang dijalankan atau semua tes lulus.
-- **Koreksi:** [`role: "user"` juga bisa menandai pesan sintetis atau arahan agen induk](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/ai/src/types.ts#L1563-L1581). Pesan manusia berikutnya bisa berupa tugas baru. Penanda `retry` atau `edit` tidak menjelaskan alasannya. Metadata ini tidak cukup untuk memastikan pengguna meminta koreksi.
-- Kajian ini hanya memakai sumber publik. Tidak ada pemeriksaan sesi pribadi. Bukti pemuatan menunjukkan bahwa OMP menyiapkan instruksi dalam konteks, bukan bahwa penyedia model memprosesnya. [OMP dapat membuang panggilan tanpa pasangan saat memulihkan konteks](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L623-L643).
-- Riwayat tugas yang berbeda hanya menunjukkan hubungan. Tugas sulit bisa memicu lebih banyak skill sekaligus memerlukan lebih banyak waktu. Angka SkillsBench tidak memprediksi dampak satu skill pada proyek tertentu.
+- **Tests.** [OMP uses `isError` to flag Bash command failures and timeouts](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/tools/bash.md#L95-L115). A successful command may omit `details.exitCode`. Starting a background process tells us nothing about its final outcome. A normal exit doesn't prove that any tests ran or that all tests passed.
+- **Corrections.** [A message with `role: "user"` can also be synthetic or contain instructions from a parent agent](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/packages/ai/src/types.ts#L1563-L1581). The next human message may start a new task. A `retry` or `edit` marker doesn't explain why the user took that action. This metadata alone can't confirm that the user requested a correction.
+- This research used only public sources. It didn't examine private sessions. Evidence of a load shows that OMP put instructions in context. It doesn't show whether the model provider processed them. [OMP can drop unmatched calls when restoring context](https://github.com/can1357/oh-my-pi/blob/d1666eedaad53f4ef7c332a536ae989bdd70c93b/docs/session.md#L623-L643).
+- Comparing different tasks in session history can reveal associations only. Harder tasks may prompt more skill loads and take longer. The SkillsBench results don't predict the impact of an individual skill on a particular project.
 
-## Keputusan produk yang disepakati
+## Agreed product decisions
 
-Bagian ini mencatat keputusan wawancara untuk versi pertama. Ambang tinjauan adalah pilihan pengguna, bukan standar OMP atau hasil penelitian.
+These decisions came from interviews about the first release. The user chose the review thresholds. They aren't OMP standards or research findings.
 
-### Laporan pribadi di terminal
+### Personal reports in the terminal
 
-Dasbor interaktif membaca riwayat lokal OMP saat dibuka dan saat pengguna meminta pembaruan. Tidak ada pemantauan latar. Tampilan awal mencakup semua proyek selama 30 hari terakhir. Pengguna dapat memilih proyek, mengganti periode ke 7 hari, 90 hari atau seluruh riwayat, lalu membuka rincian skill dan tren harian.
+The interactive dashboard reads local OMP history when you open it and when you request a refresh. It doesn't monitor files in the background. By default, it shows all projects over the last 30 days. You can select a project, switch to 7 days, 90 days, or all history, and open skill details and daily trends.
 
-Proses isi sesi di perangkat pengguna. Simpan hanya metrik dan referensi lokal yang diperlukan untuk menelusuri bukti. Jangan menyalin isi pesan, kode, perintah, atau keluaran alat ke penyimpanan Sikill. Tampilkan waktu dan biaya secara terpisah dari kualitas jika datanya tersedia. Jangan membebankan seluruh biaya tugas kepada setiap skill.
+Process session contents on the user's device. Store only the metrics and local references needed to trace the evidence. Don't copy message contents, code, commands, or tool output into Sikill storage. Show time and cost separately from quality when the data is available. Don't assign the full cost of a task to each skill.
 
-### Membaca aktivitas
+### Reading activity reports
 
-- `o` menampilkan ringkasan. Grafik menghitung **pemuatan** berdasarkan waktu lokal. Peringkat di bawahnya menghitung **sesi unik**. Satu sesi yang aktif dua hari tetap satu sesi dalam peringkat periode.
-- `8` membuka daftar harian. Pilih tanggal dan tekan `Enter` untuk melihat pemuatan per jam dan daftar skill hari itu. `a` membuka kalender, distribusi jam, hari aktif, serta rentetan hari aktif. Rentetan saat ini berakhir hari ini. Jika hari ini kosong, nilainya nol. Semua angka mengikuti periode dan proyek.
-- Di kalender, gunakan `[` dan `]` untuk memilih tanggal. Tekan `Enter` untuk membuka rincian per jam dan `Esc` untuk kembali. Tren `t` menyertakan hari kosong. Kolom **Bersama** hanya menghitung sesi yang memuat sedikitnya dua skill berbeda dalam periode.
-- `9` mengurutkan proyek menurut jumlah pemuatan. Skill teratas di setiap proyek juga berdasarkan pemuatan. `s` menampilkan sesi utama yang memuat skill. Rincian sesi hanya mencakup identitas lokal, waktu pemuatan, dan statistik skill.
-- `m` mengubah pengaturan animasi selama aplikasi terbuka. Gunakan `--no-motion` untuk mulai tanpa animasi. `?` menampilkan bantuan. Pencarian `/` hanya menyaring daftar, bukan agregat periode.
+- Press `o` to open Overview. The chart counts **loads** in local time. The ranking below it counts **unique sessions**. A session active on two days still counts once in the ranking for the period.
+- Press `8` to open Daily. Select a date and press `Enter` to see hourly loads and the day's skills. Press `a` to open Stats for the calendar, hourly distribution, active days, and streaks of consecutive active days. The current streak must end today. If there's no activity today, the streak is zero. All counts reflect the selected period and project.
+- In the calendar, use `[` and `]` to select a date. Press `Enter` for hourly details and `Esc` to go back. The trend view (`t`) includes days with no activity. The **Together** column counts only sessions that loaded at least two distinct skills during the period.
+- Press `9` to open Projects, sorted by loads. Loads also determine the top skill in each project. Press `s` to open Sessions, which lists main sessions that loaded skills. Session details show only local identifiers, load times, and skill statistics.
+- Press `m` to change the animation setting for the current run. Start Sikill with `--no-motion` to turn off animations at startup. Press `?` for help. Search (`/`) filters the list without changing totals for the period.
 
-**Batas data.** Peringatan pemindaian mencakup semua proyek dan periode. Berkas yang tidak dapat dibaca atau tidak dikenali sebagai sesi juga dapat memicu peringatan. Jumlah sesi tidak lengkap hanya mencakup sesi dengan pemuatan dalam filter, termasuk subagen. Durasi dan estimasi biaya di bantuan mencakup seluruh sesi utama yang memiliki tugas atau pemuatan dalam periode. Angka itu bisa mencakup aktivitas sebelum awal periode.
+**Data coverage.** Scan warnings cover all projects and periods. Files that Sikill can't read or recognize as sessions can also trigger warnings. The incomplete session count includes only sessions with loads that match the filters, including subagent sessions. Duration and estimated cost in Help cover the full length of each main session with a task or load in the period. These figures can include activity before the period began.
 
-Sikill membaca struktur folder sesi bawaan OMP. Berkas dalam subfolder di bawah folder proyek dianggap sesi subagen, begitu pula sesi dengan `forkTrigger: task`. Memindahkan sesi utama ke folder arsip di bawah proyek dapat mengubah klasifikasi. Jika beberapa berkas memiliki ID sesi yang sama, Sikill memakai salinan pertama yang ditemukan dalam filter proyek.
+Sikill expects OMP's default session directory structure. It treats files in subdirectories of the project directory as subagent sessions, as well as sessions with `forkTrigger: task`. Moving a main session to an archive directory under the project can change its classification. If several files share a session ID, Sikill uses the first copy it finds within the project filter.
 
-### Peringkat pemakaian
+### Usage ranking
 
-- Hitung satu pasangan unik `(ID sesi utama, identitas skill)` per periode jika ada bukti pemuatan instruksi. Lima pemuatan dalam satu sesi memberi satu angka di peringkat dan lima pemuatan di rincian. Hitung ulang sesi unik untuk seluruh periode, jangan jumlahkan angka harian.
-- Pisahkan pemanggilan pengguna, pemuatan otomatis dan pembacaan oleh agen jika sumbernya jelas. Tampilkan statistik subagen di bagian terpisah. Jangan tambahkan pemuatan subagen ke peringkat sesi utama. Abaikan riwayat yang disalin saat membuat cabang.
-- Cari berdasarkan nama. Pisahkan statistik skill bernama sama jika sumbernya berbeda. Tandai sumber yang tidak diketahui. Jangan menebak lokasi lama dari inventaris hari ini.
-- Cocokkan riwayat dengan inventaris skill yang terpasang saat ini. Tampilkan skill tanpa bukti pemuatan di bagian "Tidak teramati dalam periode ini". Skill itu mungkin baru dipasang atau riwayatnya tidak lengkap.
+- Count each distinct `(main session ID, skill identity)` pair once per period if there's evidence that the instructions loaded. Five loads in one session count as one session in Ranking and five loads in the details. Recount unique sessions across the entire period instead of adding up daily counts.
+- Distinguish user requests, automatic loads, and agent reads when the source is clear. Show subagent statistics separately in Subagents. Exclude subagent loads from the main session ranking. Ignore history copied when a session branches.
+- Support search by name. Keep separate statistics for skills with the same name but different sources. Mark unknown sources. Don't infer past locations from today's inventory.
+- Match history against the inventory of currently installed skills. List skills with no evidence of a load during the selected period under Unobserved. A skill may be a recent installation, or its history may be incomplete.
 
-### Kualitas per tugas
+### Quality by task
 
-Gunakan aturan lokal yang dapat diperiksa untuk mengenali jenis tugas, misalnya perbaikan bug, fitur, ulasan, atau dokumentasi. Hitung pasangan dan kombinasi lengkap per tugas utama. Jika satu tugas memuat A, B, A, lalu C, hitung tiga pasangan (A+B, A+C, B+C) dan satu kombinasi lengkap (A+B+C). Jangan gabungkan pemuatan dari tugas berbeda.
+Use local rules that users can inspect to identify task types such as bug fixes, features, reviews, or documentation. Count pairs and complete combinations per main task. If a task loads A, B, A, then C, count three pairs (A+B, A+C, B+C) and one complete combination (A+B+C). Never combine loads from different tasks.
 
-Dalam filter aktif, skill rutin muncul pada sedikitnya 80% sesi utama yang memuat skill. Skill lain disebut spesifik. Jika jumlah sesi tersebut kurang dari 10, jangan tetapkan kategori. Di terminal, tekan `5` untuk semua pasangan, `6` untuk pasangan dua skill spesifik, dan `7` untuk kombinasi lengkap.
+Under the active filters, a routine skill appears in at least 80% of main sessions that loaded any skill. All other skills are specific. If fewer than 10 such sessions qualify, don't assign either category. In the terminal, press `5` for all pairs (Pairs), `6` for pairs of two specific skills (Non-routine), and `7` for complete combinations (Combinations).
 
-Ambil hasil setelah semua skill dalam kombinasi sudah dimuat pada cabang dan tugas yang sama. Pemuatan ulang skill yang sama tidak menghapus hasil. Abaikan tugas campuran, batas tugas yang meragukan dan catatan yang tidak lengkap untuk perbandingan. Tampilkan jumlah yang tidak bisa dinilai.
+Count outcomes only after all skills in the combination have loaded on the same branch in the same task. Loading the same skill again doesn't erase earlier outcomes. Exclude mixed tasks, tasks with uncertain boundaries, and incomplete records from comparisons. Show how many tasks couldn't be assessed.
 
-| Indikator | Bukti yang dihitung | Batas penafsiran |
+| Indicator | Evidence to count | Limits on interpretation |
 | --- | --- | --- |
-| Status perintah | Status akhir perintah terakhir yang selesai untuk tiap jenis pemeriksaan. | Perintah berhasil tidak membuktikan semua tes lulus. |
-| Hasil tes | Ringkasan hasil tes terakhir yang dapat dibaca untuk jenis pemeriksaan tersebut. | Jika hasil akhir tidak tersedia atau tidak jelas, tandai "belum diketahui". |
-| Koreksi pengguna | Pengguna secara eksplisit menyebut kesalahan hasil sebelumnya pada tugas itu. | Permintaan fitur baru bukan koreksi. Ketiadaan koreksi bukan persetujuan. |
+| Command status | Final status of the last completed command for each type of check. | A successful command doesn't prove that all tests passed. |
+| Test results | Last readable test summary for that type of check. | Mark the outcome as "unknown" if the final result is missing or unclear. |
+| User correction | The user explicitly identifies an error in a previous result for that task. | A new feature request isn't a correction. No correction doesn't imply approval. |
 
-### Membaca tab Impact
+### Reading the Impact tab
 
-Tekan `i`, pilih skill, lalu tekan `Enter`. Tekan `d` untuk memperluas periode ke 90 hari atau seluruh riwayat. Saat pertama kali dibuka setelah pembaruan, Sikill membaca ulang berkas sesi lokal untuk menghitung metrik tugas. Berkas OMP tetap utuh.
+Press `i`, select a skill, then press `Enter`. Press `d` to extend the period to 90 days or all history. The first time you open Impact after a refresh, Sikill rereads local session files to calculate task metrics. It leaves the OMP files unchanged.
 
-**Cakupan bukti** menunjukkan berapa tugas yang punya setidaknya satu hasil terbaca. Angka di atas daftar menghitung setiap tugas utama sekali. Satu tugas dengan A dan B masuk ke rincian kedua skill. Jangan jumlahkan baris skill untuk mendapat total tugas. Sikill hanya menyertakan tugas yang semua pemuatan skill-nya berada dalam periode. Pemuatan tanpa tugas yang dapat dikenali tetap terlihat di peringkat.
+**Evidence coverage** shows how many tasks have at least one readable outcome. The count above the list includes each main task once. A task that loaded A and B appears in the details for both skills. Don't add up skill rows to get the task total. Sikill includes a task only if all its skill loads fall within the period. Loads that Sikill can't match to a task still appear in Ranking.
 
-- Tugas dari sesi tidak lengkap masuk penyebut cakupan, tetapi tidak menyumbang hasil, metrik efisiensi, atau pembanding.
-- Hasil dari tugas yang jenis atau modelnya tidak jelas tetap masuk ringkasan deskriptif. Untuk membentuk kelompok pembanding, Sikill perlu mengetahui proyek, jenis tugas, dan model.
-- Setiap indikator punya penyebut sendiri. Misalnya, 14 tes lulus dari 14 tugas dengan hasil tes terbaca tidak menjelaskan hasil 185 tugas lain yang tidak memiliki ringkasan tes.
-- Token, estimasi biaya, durasi, dan panggilan alat menggambarkan seluruh tugas yang memuat skill itu. Durasi dihitung dari permintaan sampai aktivitas asisten atau alat terakhir yang tercatat. Rerata hanya memakai tugas dengan nilai yang tersedia. Hitungan ulang menunjukkan pemeriksaan sejenis setelah kegagalan, bukan jumlah revisi kode. Pemulihan berarti pemeriksaan berikutnya berhasil.
+- Tasks from incomplete sessions count toward the coverage denominator. They contribute no outcomes or efficiency metrics and don't enter comparisons.
+- Outcomes from tasks with an unclear task type or model still appear in descriptive summaries. To form comparison groups, Sikill needs to know the project, task type, and model.
+- Each indicator has its own denominator. For example, if tests passed on all 14 tasks with readable test results, that tells you nothing about the other 185 tasks with no test summary.
+- Token counts, estimated cost, duration, and tool calls cover the entire task that loaded the skill. Duration runs from the request to the last recorded assistant or tool activity. Averages include only tasks with a known value. Reruns count checks of the same type after a failure, not code revisions. A recovery means the next check succeeded.
 
-**Eksploratif** membandingkan tugas yang memuat skill dengan tugas tanpa pemuatan skill tersebut dalam kelompok proyek, jenis tugas, dan model yang sama. Skill lain boleh berbeda. Sikill menampilkan selisih hanya jika kedua kelompok memiliki hasil untuk indikator yang sama. Angka positif berarti proporsi hasil buruk lebih tinggi saat skill dimuat. Pemuatan sebelumnya di sesi yang sama masih bisa memengaruhi tugas berikutnya. Jangan menafsirkan selisih sebagai sebab-akibat.
+**Exploratory** comparisons group tasks by project, task type, and model. Within each group, Sikill compares tasks that loaded the skill with tasks that didn't. Other skills may differ. Sikill shows a difference only when both groups have results for the same indicator. A positive difference means the rate of adverse outcomes was higher on tasks that loaded the skill. Earlier loads in the same session may still influence later tasks. The difference doesn't establish causation.
 
-Tab `5` dan `6` merangkum hasil pasangan, termasuk tugas yang memuat skill lain. Tab `7` hanya menghitung kombinasi lengkap. Jika tersedia, rinciannya membandingkan kombinasi lengkap dengan kombinasi yang sama tanpa satu skill.
+Tabs `5` and `6` summarize outcomes for pairs, including tasks that loaded other skills. Tab `7` counts only complete combinations. When a match is available, the details compare the complete combination with the same combination minus one skill.
 
-**Rekomendasi** hanya memakai pembanding setara. Kumpulkan bukti bila belum ada satu indikator dengan 10 tugas terukur di tiap kelompok. Pertahankan sementara bila ada pembanding yang memenuhi ukuran itu dan tidak ada sinyal tinjauan. Tinjau jika ambang di bawah terpenuhi. Prioritaskan pemeriksaan untuk perbaikan jika indikator yang sama memicu tinjauan pada sedikitnya dua proyek berbeda. Verifikasi contoh tugas sebelum mengubah skill. Hasil eksploratif dan perbandingan serupa tidak mengubah rekomendasi.
+**Recommendations** use only Exact comparisons. Similar and Exploratory comparisons don't affect the recommendation.
 
-Pada keluaran `--json`, lihat `coverage` untuk total tugas, `main[].impact` untuk bukti tiap skill, `pairs[].evidence` dan `combinations[].evidence` untuk hasil bersama, serta `combinations[].contrasts` jika ada pembanding setara. `metrics` menyajikan jumlah nilai (`total`) dan jumlah tugas dengan nilai yang diketahui (`known`). Jika `known` nol, nilai rerata tidak tersedia.
+| Recommendation | When it applies |
+| --- | --- |
+| Gather evidence | No single indicator has at least 10 measurable tasks in each group. |
+| Keep for now | At least one comparison meets that sample size and none meets the review threshold. |
+| Review | A comparison meets the threshold below. |
+| Prioritize fixes | The same indicator triggers a review in at least two different projects. |
 
-### Daftar "Perlu ditinjau"
+Check example tasks before changing a skill.
 
-Bandingkan tugas pada **proyek, jenis tugas, dan model yang sama**. Untuk menilai B, pembanding setara bagi A+B adalah A. Untuk B saja, pembanding setara adalah tugas tanpa pemuatan teramati. Jika ada perbedaan lain yang hanya menyangkut skill rutin, tampilkan hasil sebagai "Serupa", terpisah dan tanpa rekomendasi. Jangan tampilkan selisih bila salah satu kelompok tidak memiliki bukti. Tampilkan jumlah hasil buruk, jumlah tugas yang dapat dinilai, dan jumlah yang tidak diketahui per indikator.
+In `--json` output, see `coverage` for task totals, `main[].impact` for evidence by skill, and `pairs[].evidence` and `combinations[].evidence` for joint outcomes. When an Exact comparison is available, see `combinations[].contrasts`. For each metric, `metrics` gives the sum of the values (`total`) and the number of tasks with a known value (`known`). If `known` is zero, the average is unavailable.
 
-Tandai skill hanya pada perbandingan setara jika tiap kelompok memiliki sedikitnya 10 tugas yang dapat dinilai untuk indikator itu dan proporsi hasil buruk pada kelompok skill lebih tinggi sedikitnya 20 poin persentase. Sertakan alasan dan referensi sesi. Sikill tidak mengubah atau menonaktifkan skill.
+### The Needs review list
 
-Contoh: hasil tes akhir gagal pada 4 dari 10 tugas dengan skill dan 2 dari 10 tugas pembanding. Selisihnya 20 poin persentase. Skill masuk daftar tinjauan. Jika hanya 9 tugas pembanding yang bisa dinilai, tampilkan jumlahnya tanpa tanda tinjauan. Selisih ini belum mengendalikan tingkat kesulitan tugas dan tidak membuktikan hubungan sebab-akibat.
+Compare tasks with the **same project, task type, and model**. To assess B in A+B, the Exact comparison is A alone. For B alone, use tasks with no observed skill loads. If the only other differences involve routine skills, show the comparison separately as Similar, without a recommendation. Don't show a difference if either group lacks evidence. For each indicator, show the number of adverse outcomes, the number of tasks with measurable results, and the number with unknown results.
+
+Flag a skill only in an Exact comparison where each group has at least 10 measurable tasks for that indicator and the adverse outcome rate is at least 20 percentage points higher in the group that loaded the skill. Include the reason and session references. Sikill doesn't change or disable skills.
+
+For example, the final test run failed on 4 of 10 tasks that loaded the skill and 2 of 10 comparison tasks. The difference is 20 percentage points, so the skill appears in Needs review. If only 9 comparison tasks have measurable results, show the counts without flagging the skill. The comparison doesn't account for task difficulty or establish causation.

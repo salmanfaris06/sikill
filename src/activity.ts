@@ -51,7 +51,7 @@ export function activity(sessions: Session[], from: number, now: number): Activi
         days.set(date, entry);
       }
       const { day } = entry;
-      // Semua pemuatan satu sesi diproses bersama, meski waktunya tidak berurutan.
+      // Loads from one session stay together even when timestamps are out of order.
       if (entry.lastSession !== id) {
         day.sessions++;
         entry.lastSession = id;

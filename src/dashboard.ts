@@ -3,8 +3,8 @@ import { cell, details, source, tableLine, title, totals, wrap, type Entry, type
 import { combinationEvidence, impactDetails, impactLine } from './impact-view';
 
 export const tabs = {
-  o: 'Ringkasan', i: 'Impact', '1': 'Peringkat', '2': 'Subagen', '3': 'Tidak teramati', '4': 'Perlu ditinjau',
-  '5': 'Pasangan', '6': 'Tanpa rutin', '7': 'Kombinasi', '8': 'Harian', '9': 'Proyek', s: 'Sesi', a: 'Statistik',
+  o: 'Overview', i: 'Impact', '1': 'Ranking', '2': 'Subagents', '3': 'Unobserved', '4': 'Needs review',
+  '5': 'Pairs', '6': 'Non-routine', '7': 'Combinations', '8': 'Daily', '9': 'Projects', s: 'Sessions', a: 'Stats',
 };
 export type Tab = keyof typeof tabs;
 export const order: Tab[] = ['o', 'i', '1', '8', '9', 's', 'a', '2', '3', '4', '5', '6', '7'];
@@ -30,15 +30,15 @@ export function items(r: Report, tab: Tab): Item[] {
 
 export function emptyMessage(r: Report, tab: Tab) {
   switch (tab) {
-    case '2': return 'Belum ada pemuatan di sesi subagen. Pilih periode lain dengan d.';
-    case '3': return 'Semua skill dalam inventaris teramati, atau inventaris kosong.';
+    case '2': return 'No subagent skill loads. Press d to change the period.';
+    case '3': return 'All installed skills were observed, or the inventory is empty.';
     case '4': return r.main.some(row => row.comparisons.some(c => c.match === 'exact' && c.baseline.known >= 10 && c.withSkill.known >= 10))
-      ? 'Tidak ada selisih yang memenuhi ambang tinjauan.'
-      : 'Bukti belum cukup. Perlu 10 tugas terukur per kelompok yang setara.';
-    case '5': return 'Belum ada pasangan dalam tugas yang sama.';
-    case '6': return r.mainSessions < 10 ? 'Perlu 10 sesi utama dengan skill untuk menentukan pola rutin.' : 'Belum ada pasangan dua skill spesifik.';
-    case '7': return 'Belum ada tugas dengan beberapa skill.';
-    default: return 'Belum ada pemuatan di sesi utama. Pilih periode lain dengan d.';
+      ? 'No differences reached the review threshold.'
+      : 'Not enough evidence. Each matched group needs at least 10 measured tasks.';
+    case '5': return 'No two skills were loaded in the same task.';
+    case '6': return r.mainSessions < 10 ? 'Identifying routine skills requires 10 main sessions with skill loads.' : 'No pairs of non-routine skills.';
+    case '7': return 'No tasks with multiple skills.';
+    default: return 'No skill loads in main sessions. Press d to change the period.';
   }
 }
 
@@ -73,20 +73,20 @@ export function rowText(width: number, tab: Tab, item?: Item, rank = 0) {
   const count = (value: number | undefined, name: string) => String(value ?? name).padStart(7);
   if (tab === '8') {
     const d = item as ActivityDay | undefined;
-    const rest = width >= 58 ? count(d?.via.read, 'Agen') + count(d?.via.command, 'User') + count(d ? d.via.autoload + d.via.unknown : undefined, 'Lain') : '';
+    const rest = width >= 58 ? count(d?.via.read, 'Agent') + count(d?.via.command, 'User') + count(d ? d.via.autoload + d.via.unknown : undefined, 'Other') : '';
     const peak = d?.loads ? `${pad(d.hours.indexOf(Math.max(...d.hours)))}:00` : '—';
-    return cell(d?.date ?? 'Tanggal', width - rest.length - 21) + count(d?.sessions, 'Sesi') + rest + count(d?.loads, 'Muat') + (d ? peak : 'Puncak').padStart(7);
+    return cell(d?.date ?? 'Date', width - rest.length - 21) + count(d?.sessions, 'Sess.') + rest + count(d?.loads, 'Loads') + (d ? peak : 'Peak').padStart(7);
   }
   if (tab === '9') {
     const p = item as ActivityProject | undefined;
     const size = Math.floor((width - 14) * 0.5);
-    return cell(p?.project ?? 'Proyek', size) + ' ' + cell(p?.skills[0]?.name ?? 'Teratas', width - size - 15) + count(p?.sessions, 'Sesi') + count(p?.loads, 'Muat');
+    return cell(p?.project ?? 'Project', size) + ' ' + cell(p?.skills[0]?.name ?? 'Top skill', width - size - 15) + count(p?.sessions, 'Sess.') + count(p?.loads, 'Loads');
   }
   if (tab === 's') {
     const s = item as ActivitySession | undefined;
-    const stamp = width >= 60 ? cell(s ? time(s.last) : 'Terakhir', 18) : '';
+    const stamp = width >= 60 ? cell(s ? time(s.last) : 'Last load', 18) : '';
     const n = Math.floor((width - stamp.length - 7) * 0.4);
-    return stamp + cell(s?.project ?? 'Proyek', n) + ' ' + cell(s ? s.skills.map(skill => skill.name).join(', ') : 'Skill', width - stamp.length - n - 8) + count(s?.loads, 'Muat');
+    return stamp + cell(s?.project ?? 'Project', n) + ' ' + cell(s ? s.skills.map(skill => skill.name).join(', ') : 'Skills', width - stamp.length - n - 8) + count(s?.loads, 'Loads');
   }
   return tableLine(width, tab === 'o' ? 0 : Number(tab) - 1, item as Entry | undefined, rank);
 }
@@ -96,7 +96,7 @@ export function detailLines(item: Item, tab: Tab, width: number): Line[] {
   if (!('date' in item || 'project' in item)) {
     const lines = details(item, tab === '2', width);
     if ('skills' in item && item.evidence) {
-      const description = tab === '7' ? 'Kombinasi lengkap dalam satu tugas.' : 'Pasangan ini juga dihitung saat ada skill lain.';
+      const description = tab === '7' ? 'Full set of skills loaded in one task.' : 'This pair also counts when the task includes other skills.';
       const summary = combinationEvidence(item.evidence, width);
       const scope = wrap(description, width).map(text => ({ text, tone: 'muted' as const }));
       return [...scope, ...summary, ...lines];
@@ -108,22 +108,22 @@ export function detailLines(item: Item, tab: Tab, width: number): Line[] {
     for (const part of wrap(text, width)) lines.push({ text: part, tone });
   }
   if ('id' in item) {
-    add(`Proyek ${item.project} · ${item.loads} pemuatan`);
-    add(`${time(item.first)} – ${time(item.last)} (lokal)`, 'muted');
-    add(`ID sesi: ${item.id}`, 'muted');
-  } else add(`${item.loads} pemuatan · ${item.sessions} sesi utama`);
+    add(`Project: ${item.project} · Loads: ${item.loads}`);
+    add(`${time(item.first)} – ${time(item.last)} (local time)`, 'muted');
+    add(`Session ID: ${item.id}`, 'muted');
+  } else add(`Loads: ${item.loads} · Main sessions: ${item.sessions}`);
   if ('date' in item) {
     const { read, command, autoload, unknown } = item.via;
-    add(`Agen ${read} · Pengguna ${command} · Otomatis ${autoload} · Tak diketahui ${unknown}`, 'muted');
+    add(`Agent ${read} · User ${command} · Automatic ${autoload} · Unknown ${unknown}`, 'muted');
     if (!item.loads) return lines;
     const peak = Math.max(...item.hours);
-    add(`Pemuatan per jam lokal · puncak ${peak}`, 'accent');
+    add(`Hourly loads (local time) · peak ${peak}`, 'accent');
     item.hours.forEach((value, hour) => {
       const bar = value ? '█'.repeat(Math.max(1, Math.round(Math.min(60, width - 15) * value / peak))) : '';
       add(`${pad(hour)}:00  ${String(value).padStart(5)}  ${bar}`, value === peak ? 'command' : value ? 'read' : 'muted');
     });
   }
-  add('Skill menurut jumlah pemuatan', 'accent');
+  add('Skills by load count', 'accent');
   for (const skill of item.skills) add(`${String(skill.loads).padStart(5)}  ${skill.name} · ${source(skill)}`);
   return lines;
 }
@@ -134,17 +134,17 @@ export function helpLines(report: Report, width: number, motion: boolean): Line[
     for (const part of wrap(text, width)) lines.push({ text: part, tone });
   };
   add(order.map(key => `${key} ${tabs[key]}`).join('  ·  '), 'accent');
-  add('← → atau Tab ganti bagian · ↑ ↓ pilih · PgUp/PgDn gulir · Home/End lompat');
-  add('Enter rincian · t tren skill · / cari di daftar · Esc kembali atau hapus pencarian');
-  add('d periode · p proyek · r pindai ulang · q keluar');
-  add(`m animasi: ${motion ? 'aktif' : 'mati'} · --no-motion untuk mulai tanpa animasi`);
-  add('Cakupan laporan', 'accent');
-  add('Grafik menghitung pemuatan di sesi utama. Peringkat menghitung sesi unik per skill. Pencarian hanya menyaring daftar.');
-  add('Pemuatan bukan bukti penerapan atau dampak. Tab 4 memerlukan kelompok pembanding setara.');
-  add('i Impact: pilih skill lalu Enter untuk cakupan, hasil, efisiensi tugas dan rekomendasi. Tab 5–7 menampilkan bukti per kombinasi.');
-  add('Eksploratif: proyek, jenis tugas dan model sama. Skill pendamping boleh berbeda. Hanya pembanding setara dapat memicu tinjauan.');
+  add('← → or Tab switch tabs · ↑ ↓ select · PgUp/PgDn scroll · Home/End jump');
+  add('Enter details · t skill trend · / search list · Esc go back or clear search');
+  add('d period · p project · r rescan · q quit');
+  add(`m motion: ${motion ? 'on' : 'off'} · Use --no-motion to start without animations.`);
+  add('Report scope', 'accent');
+  add('The chart counts skill loads in main sessions. Ranking counts unique sessions per skill. Search filters only the list.');
+  add('A load does not prove that the agent followed a skill or that it affected the outcome. Tab 4 requires an exact match.');
+  add('Impact: press i, select a skill and press Enter for coverage, outcomes, task metrics and recommendations. Tabs 5–7 show evidence for pairs and combinations.');
+  add('Exploratory comparisons match project, task type and model. Other skills may differ. Only exact matches can trigger a review.');
   add(totals(report));
-  add('Durasi dan estimasi biaya mencakup sesi utama penuh dengan tugas atau pemuatan dalam periode, bukan biaya per skill.');
-  add(`Peringatan pemindaian semua proyek dan periode: ${report.warnings}. Sesi tidak lengkap dengan pemuatan dalam filter (termasuk subagen): ${report.incompleteSessions}.`, 'warning');
+  add('Duration and estimated cost cover entire main sessions with a task or load in this period. They are not per-skill costs.');
+  add(`Scan warnings across all projects and periods: ${report.warnings}. Incomplete sessions with matching loads (including subagents): ${report.incompleteSessions}.`, 'warning');
   return lines;
 }

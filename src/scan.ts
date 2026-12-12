@@ -90,7 +90,7 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
       } catch (error) {
         if (!ioError(error)) throw error;
         complete = false;
-        if (depth === 0 && error.code !== 'ENOENT') throw new Error('Folder sesi tidak dapat dibaca. Periksa --sessions dan izin baca.');
+        if (depth === 0 && error.code !== 'ENOENT') throw new Error('Cannot read the session directory. Check --sessions and read permissions.');
         snapshot.warnings++;
         return;
       }

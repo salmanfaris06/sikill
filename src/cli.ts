@@ -8,23 +8,24 @@ import { buildReport } from './report';
 import { scan, type ScanOptions } from './scan';
 import { runTui } from './tui';
 
-const help = `Sikill · Statistik skill OMP lokal
+const help = `Sikill · Local OMP skill usage and task outcomes
 
   sikill [--sessions DIR] [--skills DIR ...] [--db FILE] [--json] [--no-motion]
 
-  --sessions DIR  Folder JSONL OMP. Bawaan: $PI_CODING_AGENT_DIR/sessions
-                  atau ~/.omp/agent/sessions.
-  --skills DIR    Ganti inventaris bawaan dengan folder berisi */SKILL.md.
-                  Ulangi untuk beberapa folder.
-  --db FILE       Cache metrik. Bawaan: ~/.sikill/stats.sqlite
-  --json          Cetak laporan 30 hari untuk semua proyek dan keluar.
-  --no-motion     Matikan indikator bergerak dan transisi grafik.
-  -h, --help      Tampilkan panduan ini.
+  --sessions DIR  OMP session logs (JSONL). Defaults to $PI_CODING_AGENT_DIR/sessions
+                  or ~/.omp/agent/sessions.
+  --skills DIR    Replace the default inventory with a directory of */SKILL.md files.
+                  Repeat this option to scan multiple directories.
+  --db FILE       Metrics cache. Defaults to ~/.sikill/stats.sqlite.
+  --json          Print a 30-day report for all projects as JSON and exit.
+  --no-motion     Disable the loading spinner and chart transitions.
+  -h, --help      Show this help.
 
-Terminal: 1–4 daftar skill · 5 pasangan · 6 pasangan tanpa rutin · 7 kombinasi
-          o ringkasan · i Impact · 8 harian/jam · 9 proyek · s sesi · a statistik
-          d periode · p proyek · / cari · Enter rincian · ? bantuan
-          t tren · Esc kembali · r muat ulang · q keluar`;
+Dashboard: o overview · i impact · 1 ranking · 2 subagents · 3 unobserved
+           4 needs review · 5 pairs · 6 non-routine pairs · 7 combinations
+           8 daily/hourly · 9 projects · s sessions · a stats
+           d period · p project · / search · Enter details · t trend
+           Esc back · r refresh · m motion · ? help · q quit`;
 
 async function main() {
   const { values } = parseArgs({
@@ -64,6 +65,6 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error('Sikill:', error instanceof Error ? error.message : 'Gagal membuka laporan.');
+  console.error('Sikill:', error instanceof Error ? error.message : 'Could not open the report.');
   process.exitCode = 1;
 });
