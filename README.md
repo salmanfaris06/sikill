@@ -9,9 +9,11 @@
 [Quick start](#quick-start) · [Keyboard shortcuts](#keyboard-shortcuts) · [Reading the Impact tab](#reading-the-impact-tab) · [CLI and JSON](#cli-and-json) · [Privacy](#privacy)
 
 ```text
- Sikill  ──  30 days · All projects ─────────────────────────────────────────
- [o Overview] i Impact  1 Ranking  8 Daily  9 Projects  s Sessions
- Daily loads · main sessions   │   117 sessions · 5 skills · 213 loads
+ ◈ Sikill                                             ◷ 30 days · All projects
+
+  ◫ o Overview  i Impact  1 Ranking  8 Daily  9 Projects  s Sessions  a Stats ›
+
+ ▥ Daily loads · main sessions              117 sessions · 5 skills · 213 loads
   19 │                                                                  ▓
      │                 ▓                  ▓                    ▓        █
      │                 █                  █             ▓      █        █
@@ -20,7 +22,8 @@
      │█  █ █ █  · █ █  █ █ █  █ █  · █ █  █ █ █  █ █  █ █ █  █ █ █  █ █ █  █
  2026-05-01                       1 day/bar                        2026-05-30
  █ Reads 167  ▓ Commands 46  ░ Other 0  Total 213
- ─ Ranking · unique sessions ──────────────────────────────────────────── 1/5
+
+ ≡ Ranking · unique sessions ──────────────────────────────────────────── 1/5
        #  Skill                     Source           Pattern Sessions   Loads
  ›     1  code-review               global          Specific       76      76
        2  diagnosing-bugs           global          Specific       55      55
@@ -63,17 +66,21 @@ The chart counts every load. The ranking counts unique main sessions. If an agen
 | `r` · `m` | Rescan session logs or toggle motion. |
 | `?` · `Esc` · `q` | Open help, go back, or quit. |
 
+**Unobserved** (`3`) lists installed skills alphabetically, once per name. A load from any source in a main session or subagent removes that name for the selected period and project. Press `Enter` to see the installed sources.
+
+The dashboard hides project and source hashes unless two labels would look the same. Details and JSON retain the identifiers.
+
 A skill is **routine** if it appears in at least 80% of main sessions with skill loads. Sikill waits for at least 10 such sessions in the current view before classifying skills.
 
 ## Reading the Impact tab
 
 ```text
- Evidence: 65/117 tasks · 65 eligible for comparison
- ─ Impact · evidence per task ─────────────────────────────────────────── 1/5
+ ◉ Evidence: 65/117 tasks · 65 eligible for comparison
+ ◎ Impact · evidence per task ─────────────────────────────────────────── 1/5
    Skill                           Observed/tasks    % Recommendation
- › code-review                              41/76  54% Gather evidence
-   diagnosing-bugs                          31/55  56% Keep for now
-   tdd                                      22/40  55% Gather evidence
+ › code-review                              41/76  54% ○ Gather evidence
+   diagnosing-bugs                          31/55  56% ✓ Keep for now
+   tdd                                      22/40  55% ○ Gather evidence
 ```
 
 Here, **54% measures evidence coverage**, not success. Of the 76 tasks that loaded `code-review`, only 41 had an observable outcome. A task can appear under several skills but counts only once in the total at the top.

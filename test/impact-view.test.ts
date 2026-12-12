@@ -32,7 +32,7 @@ function details(entry: Row) {
 test('empty outcomes and unavailable data do not imply a zero failure rate', () => {
   expect(details(row)).toContain('Impact data unavailable');
   const entry = { ...row, impact: empty };
-  expect(impactLine(80, entry)).toMatch(/0\/0\s+—\s+Gather evidence/);
+  expect(impactLine(80, entry)).toMatch(/0\/0\s+—\s+○ Gather evidence/);
   const text = details(entry);
   expect(text).toContain('Tokens: not measured (n=0)');
   expect(text).toContain('No indicator has measurements in both groups');
@@ -83,12 +83,14 @@ test('differences subtract the rate without the skill and separate exploratory f
 });
 
 test('similar groups with no measured baseline show no difference', () => {
-  const text = details({ ...row, impact, comparisons: [{
-    project: 'demo', kind: 'review', model: 'model-a', indicator: 'tests', match: 'similar',
-    companions: [], controlSkills: [{ name: 'routine', source: 'global' }],
-    withSkill: { bad: 1, known: 2, unknown: 0, refs: [] }, baseline: { bad: 0, known: 0, unknown: 2, refs: [] },
-    delta: null, review: false,
-  }] });
+  const text = details({
+    ...row, impact, comparisons: [{
+      project: 'demo', kind: 'review', model: 'model-a', indicator: 'tests', match: 'similar',
+      companions: [], controlSkills: [{ name: 'routine', source: 'global' }],
+      withSkill: { bad: 1, known: 2, unknown: 0, refs: [] }, baseline: { bad: 0, known: 0, unknown: 2, refs: [] },
+      delta: null, review: false,
+    }]
+  });
   expect(text).toContain('Similar · Test results');
   expect(text).toContain('Comparison skills: routine (global)');
   expect(text).toContain('Without skill: not measured · 2 unknown');
@@ -103,7 +105,7 @@ test('wide names and control characters do not hide evidence or recommendations 
     const line = impactLine(width, entry);
     expect(Bun.stringWidth(line)).toBe(width);
     expect(line).not.toMatch(/[\x1b\n\t]/);
-    expect(line).toMatch(/3\/5\s+60%\s+Gather/);
+    expect(line).toMatch(/3\/5\s+60%\s+○ Gather/);
   }
   for (const { text } of [...impactDetails(entry, 32), ...combinationEvidence(impact, 32)]) {
     expect(Bun.stringWidth(text)).toBeLessThanOrEqual(32);

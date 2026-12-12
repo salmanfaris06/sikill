@@ -1,16 +1,19 @@
 import { bg, createCliRenderer, fg, InputRenderable, InputRenderableEvents, StyledText, TextRenderable, type CliRenderer } from '@opentui/core';
 import type { Days, GetReport, Report } from './model';
-import { clip, trend, wrap, type Line, type Segment, type Tone } from './view';
+import { clip, fitIdentifier, trend, wrap, type Line, type Tone } from './view';
+import { masthead, nav, overviewSummary, section, shortcuts } from './chrome';
 import { overviewChart, statsLines } from './charts';
-import { detailLines, emptyMessage, helpLines, items, label, matches, order, rowText, sameItem, tabs, type Item, type Tab } from './dashboard';
+import { detailLines, displayNames, emptyMessage, helpLines, items, label, matches, order, rowText, sameItem, tabs, type DisplayNames, type Item, type Tab } from './dashboard';
 
 const periods: Days[] = [7, 30, 90, 0];
 const allProjects = 'All projects';
 const periodLabel = (days: Days) => days ? `${days} days` : 'All time';
 const ink = {
-  normal: fg('#d6dee7'), muted: fg('#99acbf'), accent: fg('#8ddce6'), warning: fg('#ffcf86'),
-  read: fg('#71dfb2'), command: fg('#ffad89'), other: fg('#b0afff'), rule: fg('#526573'),
-  selected: (text: string) => bg('#263e50')(fg('#f5ffff')(text)),
+  normal: fg('#dce5f3'), muted: fg('#9aaac2'), rule: fg('#3b4b64'),
+  accent: fg('#75ddff'), highlight: fg('#c5afff'), warning: fg('#ffcf75'), error: fg('#ff8c9c'),
+  read: fg('#63e6bb'), command: fg('#ffab80'), other: fg('#b3a0ff'),
+  active: (text: string) => bg('#75ddff')(fg('#0c1726')(text)),
+  selected: (text: string) => bg('#203951')(fg('#eefaff')(text)),
 };
 const fade = [
   { read: fg('#49856f'), command: fg('#996e5e'), other: fg('#777599') },
@@ -19,26 +22,6 @@ const fade = [
   ink,
 ];
 type Mode = 'list' | 'project' | 'period' | 'detail' | 'trend' | 'help';
-
-function nav(tab: Tab, width: number): Line {
-  const index = order.indexOf(tab);
-  let start = index, end = index + 1;
-  let size = tabs[tab].length + 4;
-  for (let distance = 1; distance < order.length; distance++) {
-    for (const i of [index - distance, index + distance]) {
-      if (i < 0 || i >= order.length || (i !== start - 1 && i !== end)) continue;
-      const extra = tabs[order[i]].length + 5;
-      if (size + extra > width) continue;
-      size += extra;
-      if (i < start) start--; else end++;
-    }
-  }
-  const spans = order.slice(start, end).map((key): Segment => ({
-    text: key === tab ? `[${key} ${tabs[key]}]` : ` ${key} ${tabs[key]} `,
-    tone: key === tab ? 'accent' : 'muted',
-  }));
-  return { text: spans.map(s => s.text).join(''), spans };
-}
 
 function chartChanged(a: Report | undefined, b: Report) {
   if (!a || a.activity.daily.length !== b.activity.daily.length) return true;
@@ -61,12 +44,12 @@ function move(key: string, current: number, max: number, page: number): number |
 
 export async function runTui(getReport: GetReport, options: { renderer?: CliRenderer; motion?: boolean } = {}): Promise<void> {
   const renderer = options.renderer ?? await createCliRenderer({
-    exitOnCtrlC: true, useMouse: false, consoleMode: 'disabled', backgroundColor: '#0f141b',
+    exitOnCtrlC: true, useMouse: false, consoleMode: 'disabled', backgroundColor: '#0d1320',
   });
   const screen = new TextRenderable(renderer, { width: '100%', height: '100%', wrapMode: 'none' });
   const search = new InputRenderable(renderer, {
-    position: 'absolute', left: 9, bottom: 1, visible: false, placeholder: 'Search this list',
-    focusedBackgroundColor: '#204455', focusedTextColor: '#f2ffff', placeholderColor: '#a7b8ca',
+    position: 'absolute', left: 10, bottom: 1, visible: false, placeholder: 'Search this list',
+    focusedBackgroundColor: '#203951', focusedTextColor: '#eefaff', placeholderColor: '#aabbcf',
   });
   renderer.root.add(screen);
   renderer.root.add(search);
@@ -74,6 +57,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
   let days: Days = 30;
   let project: string | null = null;
   let report: Report | undefined;
+  let names: DisplayNames;
   let loading = false;
   let pending: Promise<void> | undefined;
   const lifetime = new AbortController();
@@ -86,6 +70,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
   let query = '';
   let searching = false;
   let beforeSearch: Item | undefined;
+  let list: Item[] = [];
   let rows: Item[] = [];
   let selected = 0;
   let top = 0;
@@ -137,9 +122,8 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       documentWidth = 0;
       return;
     }
-    rows = items(report, tab);
     const needle = name.trim().toLowerCase();
-    if (needle) rows = rows.filter(item => matches(item, needle));
+    rows = needle ? list.filter(item => matches(item, needle)) : list;
     const match = previous ? rows.findIndex(item => sameItem(item, previous)) : -1;
     selected = Math.max(0, match);
     if (match < 0) {
@@ -187,16 +171,15 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       show([{ text: hint, tone: 'warning' }], Math.max(1, width));
       return;
     }
-    const progress = `${motion ? '◐◓◑◒'[spinner] + ' ' : ''}Loading ${targetScope}`;
-    const scope = `${periodLabel(days)} · ${project ?? allProjects}`;
-    const head = `Sikill  ──  ${scope}`;
-    const lines: Line[] = [{ text: head + ' ' + '─'.repeat(Math.max(0, width - Bun.stringWidth(head) - 1)), tone: 'accent' }];
+    const progress = `${motion ? '◐◓◑◒'[spinner] : '◷'} Loading ${targetScope}`;
+    const projectLabel = project === null ? allProjects : mode === 'detail' ? project : names.project(project);
+    const lines: Line[] = [masthead(`${periodLabel(days)} · ${projectLabel}`, width)];
     if (!report || error !== undefined) {
       if (error !== undefined) {
-        lines.push({ text: `Could not load ${targetScope}`, tone: 'warning' });
-        for (const text of wrap(error, width).slice(0, height - 4)) lines.push({ text });
-        lines.push({ text: 'r retry  q quit' + (report ? '  Esc back' : ''), tone: 'accent' });
-      } else lines.push({ text: progress, tone: 'read' }, { text: 'q quit  m motion' });
+        lines.push({ text: '' }, { text: `× Could not load ${targetScope}`, tone: 'error' });
+        for (const text of wrap(error, width).slice(0, height - 5)) lines.push({ text });
+        lines.push({ text: '' }, report ? shortcuts('r retry', 'Esc back', 'q quit') : shortcuts('r retry', 'q quit'));
+      } else lines.push({ text: '' }, { text: progress, tone: 'read' }, shortcuts('q quit', 'm motion'));
       return show(lines, width);
     }
 
@@ -206,11 +189,13 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     const current = rows[selected];
     const activeQuery = searching ? search.value : query;
     const footer: Line[] = [];
+    const roomy = height >= 20;
+    if (roomy) lines.push({ text: '' });
     let count: number;
     if (menu) {
       count = mode === 'period' ? periods.length : report.projects.length + 1;
-      lines.push({ text: `${mode === 'period' ? 'Select period' : 'Select project'}  ·  ${position + 1}/${count}` });
-      footer.push({ text: '↑↓ select  Enter apply  Esc cancel', tone: 'accent' });
+      lines.push({ text: `${mode === 'period' ? '◷ Select period' : '▱ Select project'}  ·  ${position + 1}/${count}`, tone: 'accent' });
+      footer.push(shortcuts('↑↓ select', 'Enter apply', 'Esc cancel'));
     } else if (reading) {
       const canTrend = current && 'daily' in current;
       if (documentWidth !== width) {
@@ -221,53 +206,60 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
         documentWidth = width;
       }
       count = document.length;
-      if (mode === 'help') lines.push({ text: 'Help · Sikill', tone: 'accent' });
+      if (mode === 'help') lines.push({ text: '? Help · Sikill', tone: 'highlight' });
       else if (calendar) lines.push(nav(tab, width));
-      else lines.push({ text: `${mode === 'trend' ? 'Trend · unique sessions per day' : 'Details'} · ${label(current)}`, tone: 'accent' });
-      if (calendar && current) footer.push({ text: `▣ ${calendarDate}  [ ] day  Enter hours`, tone: 'read' });
-      footer.push({ text: '↑↓ scroll  PgUp/PgDn  Home/End', tone: 'muted' });
-      const toggle = mode === 'trend' ? 't details  ' : canTrend && mode !== 'help' ? 't trend  ' : '';
-      footer.push({ text: mode === 'list' ? (width >= 48 ? '←→ tabs  d period  p project  ? help  q quit' : '←→ tabs  ? help  q quit') : `${toggle}Esc back  q quit`, tone: 'accent' });
+      else {
+        const title = mode === 'trend' ? (width < 56 ? '↗ Trend' : '↗ Trend · unique sessions per day') : '◇ Details';
+        lines.push({ text: `${title} · ${label(current)}`, tone: 'accent' });
+      }
+      if (roomy) lines.push({ text: '' });
+      if (calendar && current) footer.push({ text: `▣ ${calendarDate}  [] day  Enter hours`, tone: 'read' });
+      footer.push(width >= 52 ? shortcuts('↑↓ scroll', 'PgUp/PgDn', 'Home/End') : shortcuts('↑↓ scroll'));
+      if (calendar) footer.push(width >= 48 ? shortcuts('←→ tabs', 'd period', 'p project', '? help', 'q quit') : shortcuts('←→ tabs', '? help', 'q quit'));
+      else if (canTrend && mode !== 'help') footer.push(shortcuts(mode === 'trend' ? 't details' : 't trend', 'Esc back', 'q quit'));
+      else footer.push(shortcuts('Esc back', 'q quit'));
     } else {
       count = rows.length;
       lines.push(nav(tab, width));
-      const { activity: a, mainSessions } = report;
+      if (roomy) lines.push({ text: '' });
+      const { activity: a, warnings, incompleteSessions } = report;
       if (searching) {
-        search.width = width - 8;
-        footer.push({ text: 'Search:', tone: 'accent' }, { text: 'Enter apply  Esc cancel', tone: 'muted' });
+        search.width = width - 9;
+        footer.push({ text: '⌕ Search', tone: 'accent' }, shortcuts('Enter apply', 'Esc cancel'));
       } else {
-        if (width >= 72) footer.push({
-          text: `Scan warnings: ${report.warnings} overall · Incomplete sessions: ${report.incompleteSessions} in view`,
-          tone: report.warnings || report.incompleteSessions ? 'warning' : 'muted',
+        if (warnings || incompleteSessions) footer.push({
+          text: width >= 64 ? `! Scan warnings: ${warnings} overall · Incomplete sessions: ${incompleteSessions} in view`
+            : `! ${warnings} warnings · ${incompleteSessions} incomplete`,
+          tone: 'warning',
         });
-        footer.push({ text: width >= 56 ? '↑↓ select  Enter details  / search  d period  p project' : '↑↓ select  Enter details  / search', tone: 'accent' });
-        footer.push({ text: width >= 56 ? `←→ tabs  r refresh  m motion:${motion ? 'on' : 'off'}  ? help  q quit` : '←→ tabs  ? help  q quit', tone: 'accent' });
+        if (width >= 56) {
+          footer.push(shortcuts('↑↓ select', 'Enter details', '/ search', 'd period', 'p project'));
+          footer.push(shortcuts('←→ tabs', 'r refresh', `m motion:${motion ? 'on' : 'off'}`, '? help', 'q quit'));
+        } else {
+          footer.push(shortcuts('↑↓ select', 'Enter details', '/ search'), shortcuts('←→ tabs', '? help', 'q quit'));
+        }
       }
       if (tab === 'i' && !activeQuery) {
         const { tasks, observed, eligible } = report.coverage;
-        const evidence = `Evidence: ${observed}/${tasks} task${tasks === 1 ? '' : 's'}`;
+        const evidence = `◉ Evidence: ${observed}/${tasks} task${tasks === 1 ? '' : 's'}`;
         const scope = ` · ${eligible} eligible for comparison`;
-        lines.push({ text: evidence + (width >= evidence.length + scope.length ? scope : ''), tone: 'accent' });
+        lines.push({ text: evidence + (width >= evidence.length + scope.length ? scope : ''), tone: 'highlight' });
       }
       if (tab === 'o' && !activeQuery) {
-        const chartHeight = Math.min(13, Math.floor(height * 0.39), height - footer.length - 8);
-        const heading = 'Daily loads · main sessions   │   ';
-        const status = `${mainSessions} session${mainSessions === 1 ? '' : 's'} · ${report.main.length} skill${report.main.length === 1 ? '' : 's'} · ${a.total} load${a.total === 1 ? '' : 's'}`;
-        lines.push({ text: width >= heading.length + status.length ? heading + status : status, tone: 'accent' });
-        if (chartHeight >= 5 && width >= 40) {
+        lines.push(overviewSummary(report, width));
+        const chartHeight = Math.min(13, Math.floor(height * 0.36), height - lines.length - footer.length - 6);
+        if (a.total && chartHeight >= 5 && width >= 40) {
           if (chartWidth !== width || chart.length !== chartHeight) {
             chart = overviewChart(a, width, chartHeight);
             chartWidth = width;
           }
           lines.push(...chart);
+          if (roomy) lines.push({ text: '' });
         }
       }
       const index = `${count ? selected + 1 : 0}/${count}`;
-      const section = activeQuery ? `Search: ${activeQuery}` : tab === 'o' ? 'Ranking · unique sessions'
-        : tab === 'i' ? 'Impact · evidence per task' : tabs[tab];
-      const bar = `─ ${clip(section, width - index.length - 5)} `;
-      lines.push({ text: bar + '─'.repeat(Math.max(0, width - Bun.stringWidth(bar) - index.length - 1)) + ' ' + index, tone: 'muted' });
-      if (count) lines.push({ text: `  ${rowText(width - 2, tab)}`, tone: 'accent' });
+      lines.push(section(tab, activeQuery, index, width));
+      if (count) lines.push({ text: `  ${rowText(width - 2, tab, names)}`, tone: 'muted' });
     }
 
     if (loading) footer[0] = { text: progress, tone: 'read' };
@@ -282,24 +274,29 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     if (!reading && !menu) top = Math.max(0, Math.min(count - page, selected, Math.max(top, selected - page + 1)));
     const start = reading ? position : menu ? Math.floor(position / page) * page : top;
     if (reading && count > page && !loading) {
-      const hint = footer[footer.length - 2];
-      hint.text = `${start + 1}–${start + page}/${count}  ${hint.text}`;
+      const range = `${start + 1}–${start + page}/${count}`;
+      footer[footer.length - 2] = width >= range.length + 32
+        ? shortcuts(range, '↑↓ scroll', 'PgUp/PgDn', 'Home/End') : shortcuts(range, '↑↓ scroll');
     }
     for (let i = start; i < Math.min(count, start + page); i++) {
       if (reading) lines.push(document[i]);
       else {
         const text = mode === 'period' ? periodLabel(periods[i])
-          : mode === 'project' ? (i ? report.projects[i - 1] : allProjects)
-            : rowText(width - 2, tab, rows[i], i + 1);
+          : mode === 'project' ? (i ? fitIdentifier(names.project(report.projects[i - 1]), width - 4) : allProjects)
+            : rowText(width - 2, tab, names, rows[i], i + 1);
         const chosen = i === (menu ? position : selected);
-        lines.push({ text: `${chosen ? '› ' : '  '}${text}`, tone: chosen ? 'selected' : undefined });
+        const applied = mode === 'period' ? periods[i] === days : mode === 'project' && (i ? report.projects[i - 1] : null) === project;
+        const marker = menu ? (applied ? '● ' : '○ ') : '';
+        const item = rows[i];
+        const review = !menu && 'review' in item && item.review;
+        lines.push({ text: `${chosen ? '› ' : '  '}${marker}${text}`, tone: chosen ? 'selected' : applied ? 'read' : review ? 'warning' : undefined });
       }
     }
     if (!count) {
       const text = reading ? 'No daily data yet.' : activeQuery
         ? searching ? 'No matches. Try another search.' : 'No matches. Press Esc to clear the search.'
         : emptyMessage(report, tab);
-      for (const part of wrap(text, width).slice(0, page)) lines.push({ text: part });
+      for (const part of wrap(`○ ${text}`, width).slice(0, page)) lines.push({ text: part, tone: 'muted' });
     }
     while (lines.length < height - footer.length) lines.push({ text: '' });
     show(lines.concat(footer), width);
@@ -310,7 +307,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     error = undefined;
     requestedDays = nextDays;
     requestedProject = nextProject;
-    targetScope = `${periodLabel(nextDays)} · ${nextProject ?? allProjects}`;
+    targetScope = `${periodLabel(nextDays)} · ${nextProject === null ? allProjects : names.project(nextProject)}`;
     const previous = report;
     animate();
     draw();
@@ -326,6 +323,8 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     if (error === undefined && report) {
       days = nextDays;
       project = nextProject;
+      names = displayNames(report);
+      list = items(report, tab);
       filter(query, refresh ? rows[selected] : undefined);
       chartWidth = 0;
       if (motion && tab === 'o' && !query && chartChanged(previous, report)) {
@@ -428,6 +427,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       tab = Object.hasOwn(tabs, name) ? name as Tab : order[(order.indexOf(tab) + direction + order.length) % order.length];
       query = '';
       open('list');
+      list = items(report, tab);
       filter(query);
     } else return;
     draw();

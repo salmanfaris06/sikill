@@ -1,10 +1,11 @@
 import type { Comparison, Counts, Exploratory, Indicator, OutcomeSummary, Row, SkillImpact, TaskMetrics } from './model';
-import { amount, cell, clip, indicators, kinds, points, skillList, source, wrap, type Line } from './view';
+import { amount, cell, clip, indicators, kinds, points, skillCells, skillList, source, wrap, type Line } from './view';
 
 const actions = {
   insufficient: 'Gather evidence', retain: 'Keep for now',
   review: 'Review', improve: 'Prioritize fixes',
 };
+const actionIcons = { insufficient: '○', retain: '✓', review: '!', improve: '↑' };
 const shortActions = {
   insufficient: 'Gather', retain: 'Keep', review: 'Review', improve: 'Fix',
 };
@@ -23,18 +24,19 @@ function percent(part: number, total: number): string {
   return `${value}%`;
 }
 
-export function impactLine(width: number, row?: Row): string {
+export function impactLine(width: number, row?: Row, duplicate = false): string {
   const data = row?.impact;
   const full = width >= 56;
   const originWidth = width >= 86 ? Math.min(32, Math.floor(width / 4)) : 0;
-  const origin = originWidth ? cell(row ? source(row) : 'Source', originWidth - 1) + ' ' : '';
   const count = data ? `${data.observed}/${data.tasks}` : row ? '—' : full ? 'Observed/tasks' : 'Observed';
   const rate = data ? percent(data.observed, data.tasks) : row ? '—' : '%';
-  const label = data ? (full ? actions : shortActions)[data.recommendation] : row ? '—' : full ? 'Recommendation' : 'Action';
-  const action = cell(label, full ? 16 : 9);
+  const label = data ? `${actionIcons[data.recommendation]} ${(full ? actions : shortActions)[data.recommendation]}`
+    : row ? '—' : full ? 'Recommendation' : 'Action';
+  const action = cell(label, full ? 18 : 9);
   const countWidth = Math.min(width - action.length - originWidth - 12, Math.max(full ? 14 : 9, count.length));
-  const name = cell(row ? row.name : 'Skill', width - originWidth - action.length - countWidth - 7);
-  return `${name} ${origin}${clip(count, countWidth).padStart(countWidth)} ${rate.padStart(4)} ${action}`;
+  const size = width - originWidth - action.length - countWidth - 7;
+  const name = skillCells(row, duplicate, size, originWidth ? originWidth - 1 : 0);
+  return `${name} ${clip(count, countWidth).padStart(countWidth)} ${rate.padStart(4)} ${action}`;
 }
 
 function result({ bad, known }: Counts): string {
@@ -52,10 +54,11 @@ function writer(lines: Line[], width: number): AddLine {
 function outcomes(summary: OutcomeSummary, add: AddLine) {
   const { tasks, observed, incomplete } = summary;
   const unknown = tasks - observed;
-  add(`Observed outcomes: ${observed}/${tasks} ${tasks === 1 ? 'task' : 'tasks'} (${percent(observed, tasks)})`, 'accent');
+  add(`◎ Observed outcomes: ${observed}/${tasks} ${tasks === 1 ? 'task' : 'tasks'} (${percent(observed, tasks)})`, 'accent');
   add(`Unknown outcomes: ${unknown} ${unknown === 1 ? 'task' : 'tasks'}, including ${incomplete} from incomplete sessions.`);
   if (!observed) return;
-  add('Adverse outcomes by indicator (adverse/measured)', 'accent');
+  add('');
+  add('▥ Adverse outcomes by indicator (adverse/measured)', 'accent');
   if (summary.outcomes.testCommand) add('Test command status and test results count separately.', 'muted');
   for (const key of Object.keys(indicators) as Indicator[]) {
     const count = summary.outcomes[key];
@@ -73,7 +76,8 @@ export function combinationEvidence(summary: OutcomeSummary, width: number): Lin
 }
 
 function metrics(data: SkillImpact, add: AddLine) {
-  add('Averages per task · n = measured tasks', 'accent');
+  add('');
+  add('∑ Averages per task · n = measured tasks', 'accent');
   add('Metrics cover the whole task, not just this skill. They exclude incomplete sessions.', 'muted');
   function metric(key: keyof TaskMetrics, label: string, showTotal = false) {
     const { total, known } = data.metrics[key];
@@ -87,7 +91,8 @@ function metrics(data: SkillImpact, add: AddLine) {
   metric('cost', 'Estimated cost');
   metric('durationMs', 'Duration');
   metric('toolCalls', 'Tool calls');
-  add('Checks after the final combination loaded', 'accent');
+  add('');
+  add('✓ Checks after the final combination loaded', 'accent');
   metric('checks', 'Completed', true);
   metric('retries', 'Retried after failure', true);
   metric('recoveries', 'Passed after failure', true);
@@ -120,26 +125,30 @@ function comparison(c: Comparison | Exploratory, add: AddLine) {
 export function impactDetails(row: Row, width: number): Line[] {
   const lines: Line[] = [];
   const add = writer(lines, width);
-  if (Bun.stringWidth(row.name) + 'Details · '.length > width) add(row.name, 'accent');
-  add(`Source: ${source(row)} · Main sessions: ${row.sessions} · Loads: ${row.loads}`);
+  if (Bun.stringWidth(row.name) + '◇ Details · '.length > width) add(row.name, 'accent');
+  add(`▱ Source: ${source(row)} · Main sessions: ${row.sessions} · Loads: ${row.loads}`, 'highlight');
   const data = row.impact;
   if (!data) {
     add('Impact data unavailable.', 'muted');
     return lines;
   }
   const { recommendation } = data;
-  add(actions[recommendation], recommendation === 'review' || recommendation === 'improve' ? 'warning' : 'accent');
+  add(`${actionIcons[recommendation]} ${actions[recommendation]}`, recommendation === 'retain' ? 'read'
+    : recommendation === 'insufficient' ? 'muted' : 'warning');
   add(reasons[recommendation]);
+  add('');
   outcomes(data, add);
   add(`Tasks eligible for grouping by project, model and task type: ${data.eligible}`);
   metrics(data, add);
-  add('Adverse outcome comparisons', 'accent');
+  add('');
+  add('⇄ Adverse outcome comparisons', 'accent');
   add('The project, model and task type match. Difference = rate with skill minus rate without skill. This does not prove causation.', 'muted');
-  add('Exploratory · companion skills may differ', 'accent');
+  add('◇ Exploratory · companion skills may differ', 'highlight');
   add('Other skills may affect the outcome. These comparisons do not affect the recommendation.', 'muted');
   if (!data.exploratory.length) add('No indicator has measurements in both groups.');
   for (const c of data.exploratory) comparison(c, add);
-  add('Exact and similar matches', 'accent');
+  add('');
+  add('≡ Exact and similar matches', 'highlight');
   add('Exact: companion skills match. Review if each group has ≥10 measured tasks and the difference is ≥20 percentage points.', 'muted');
   add('Similar: routine skills also differ. These comparisons do not affect the recommendation.', 'muted');
   if (!row.comparisons.length) add('No comparable task groups yet.');

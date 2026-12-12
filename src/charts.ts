@@ -1,9 +1,5 @@
 import type { Activity, ActivityDay } from './model';
-import { wrap, type Line, type Segment } from './view';
-
-function line(spans: Segment[]): Line {
-  return { text: spans.map(s => s.text).join(''), spans };
-}
+import { line, wrap, type Line, type Segment, type Tone } from './view';
 
 // Keep each legend label and its count on the same line.
 function labels(items: Segment[], width: number): Line[] {
@@ -109,6 +105,7 @@ export function overviewChart(a: Activity, width: number, height: number): Line[
 
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const intensity = '·░▒▓█';
+const heat: Tone[] = ['rule', 'muted', 'highlight', 'accent', 'read'];
 
 function calendar(daily: ActivityDay[], width: number, peak: number, lines: Line[], selected?: string) {
   // ISO dates already represent local days. Avoid a second time zone conversion.
@@ -121,7 +118,7 @@ function calendar(daily: ActivityDay[], width: number, peak: number, lines: Line
     const end = Math.min(weeks, start + columns);
     const first = daily[Math.max(0, start * 7 - offset)].date;
     const last = daily[Math.min(daily.length, end * 7 - offset) - 1].date;
-    lines.push({ text: `${first} – ${last}`, tone: 'accent' });
+    lines.push({ text: `${first} – ${last}`, tone: 'highlight' });
     let dates = '';
     for (let w = start; w < end; w += labelEvery) {
       const x = 5 + (w - start) * stride;
@@ -137,7 +134,7 @@ function calendar(daily: ActivityDay[], width: number, peak: number, lines: Line
         const level = day?.loads ? Math.ceil(day.loads * 4 / peak) : 0;
         const glyph = day ? intensity[level].repeat(stride >= 3 ? 2 : 1) : ' ';
         const chosen = day && day.date === selected;
-        spans.push({ text: (chosen ? '▣' : glyph).padEnd(stride), tone: chosen ? 'selected' : level ? 'accent' : 'rule' });
+        spans.push({ text: (chosen ? '▣' : glyph).padEnd(stride), tone: chosen ? 'selected' : heat[level] });
       }
       lines.push(line(spans));
     }
@@ -156,16 +153,22 @@ export function statsLines(a: Activity, width: number, selected?: string): Line[
   }
   const lines = labels([
     { text: `Active days: ${activeDays}/${daily.length}`, tone: 'accent' },
-    { text: `Current streak: ${streak}` },
-    { text: `Longest: ${longest} day${longest === 1 ? '' : 's'}` },
+    { text: `Current streak: ${streak}`, tone: 'read' },
+    { text: `Longest: ${longest} day${longest === 1 ? '' : 's'}`, tone: 'highlight' },
   ], width);
-  lines.push({ text: '' }, { text: 'Skill load calendar', tone: 'accent' });
+  lines.push({ text: '' }, { text: '▦ Skill load calendar', tone: 'accent' });
   if (daily.length) {
     const scale = peak ? `· 0   ░ ▒ ▓ █ ${peak} loads/day` : '· 0 loads';
-    for (const text of wrap(scale, width)) lines.push({ text, tone: 'muted' });
+    if (peak && scale.length <= width) {
+      lines.push(line([
+        { text: '· 0   ', tone: 'muted' },
+        ...[1, 2, 3, 4].map(level => ({ text: intensity[level] + ' ', tone: heat[level] })),
+        { text: `${peak} loads/day`, tone: 'muted' },
+      ]));
+    } else for (const text of wrap(scale, width)) lines.push({ text, tone: 'muted' });
     calendar(daily, width, peak, lines, selected);
   } else {
-    lines.push({ text: 'No activity.', tone: 'muted' }, { text: '' });
+    lines.push({ text: '○ No activity.', tone: 'muted' }, { text: '' });
   }
 
   const hour = (h: number) => String(h).padStart(2, '0') + ':00';
@@ -174,7 +177,7 @@ export function statsLines(a: Activity, width: number, selected?: string): Line[
   const columns = Math.min(3, Math.floor(width / (24 + digits))) || 1;
   const rows = 24 / columns;
   const size = Math.floor((width + 3) / columns) - 3 - 8 - digits;
-  lines.push({ text: 'Hourly loads (local time)', tone: 'accent' });
+  lines.push({ text: '◷ Hourly loads (local time)', tone: 'accent' });
   const peakText = peakHour === null ? 'Peak hour: —' : `Peak hour: ${hour(peakHour)} (${max})`;
   for (const text of wrap(peakText, width)) lines.push({ text });
   for (let r = 0; r < rows; r++) {
@@ -184,7 +187,7 @@ export function statsLines(a: Activity, width: number, selected?: string): Line[
       const bar = count ? '█'.repeat(Math.max(1, Math.round(size * count / max))) : '';
       const text = `${hour(h)}  ${String(count).padStart(digits)} ${bar.padEnd(size)}`;
       if (h !== r) spans.push({ text: '   ' });
-      spans.push({ text, tone: h === peakHour ? 'accent' : count ? 'normal' : 'muted' });
+      spans.push({ text, tone: h === peakHour ? 'command' : count ? 'read' : 'muted' });
     }
     lines.push(line(spans));
   }

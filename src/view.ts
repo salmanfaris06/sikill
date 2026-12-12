@@ -1,9 +1,14 @@
 import type { Combination, Comparison, Evidence, Indicator, Report, Row, Skill } from './model';
 
-export type Entry = Row | Skill | Combination;
-export type Tone = 'normal' | 'accent' | 'muted' | 'warning' | 'selected' | 'read' | 'command' | 'other' | 'rule';
+export type Unobserved = { name: string; sources: Skill[] };
+export type Entry = Row | Unobserved | Combination;
+export type Tone = 'normal' | 'accent' | 'highlight' | 'muted' | 'warning' | 'error' | 'active' | 'selected' | 'read' | 'command' | 'other' | 'rule';
 export type Segment = { text: string; tone?: Tone };
 export type Line = Segment & { spans?: Segment[] };
+
+export function line(spans: Segment[]): Line {
+  return { text: spans.map(s => s.text).join(''), spans };
+}
 
 export const indicators: Record<Indicator, string> = {
   testCommand: 'Test command', lint: 'Lint', typecheck: 'Type check',
@@ -36,9 +41,21 @@ export function title(entry: Entry): string {
   return 'skills' in entry ? entry.skills.map(s => s.name).join(' + ') : entry.name;
 }
 
-export function source(entry: Entry): string {
+export function source(entry: Skill | Combination): string {
   if ('skills' in entry) return entry.skills.map(source).join(' + ');
   return entry.source === '?' ? 'Unknown' : entry.source.replace(/^lokal#/, 'local#');
+}
+
+export function shortSource(skill: Skill): string {
+  return source(skill).replace(/#[a-f0-9]{10}$/, '');
+}
+
+// Keep the discriminator visible when a long name would push it out of the column.
+export function fitIdentifier(text: string, width: number): string {
+  const suffix = text.match(/#(?:[a-f0-9]{8}|[a-f0-9]{10})$/)?.[0];
+  if (!suffix || Bun.stringWidth(text) <= width) return clip(text, width);
+  const keep = Math.min(suffix.length, Math.floor(width / 2));
+  return clip(text.slice(0, -suffix.length), width - keep) + suffix.slice(0, keep);
 }
 
 function category(row: Row) {
@@ -59,9 +76,18 @@ export function cell(text: string, width: number): string {
   return value + ' '.repeat(width - Bun.stringWidth(value));
 }
 
+export function skillCells(row: Row | undefined, duplicate: boolean, size: number, originWidth: number) {
+  let name = row?.name ?? 'Skill';
+  if (!originWidth) {
+    if (row && duplicate) name = fitIdentifier(name + (row.source.match(/#[a-f0-9]{10}$/)?.[0] ?? ''), size);
+    return cell(name, size);
+  }
+  const provider = row ? (duplicate ? source(row) : shortSource(row)) : 'Source';
+  return cell(name, size) + ' ' + cell(fitIdentifier(provider, originWidth), originWidth);
+}
+
 // Format only visible rows. Keep the session count visible on narrow terminals.
-export function tableLine(width: number, tab: number, entry?: Entry, rank = 0): string {
-  const unused = tab === 2;
+export function tableLine(width: number, tab: number, entry?: Entry, rank = 0, duplicate = false): string {
   const row = entry && 'sessions' in entry ? entry : undefined;
   const number = entry ? String(rank) : '#';
   const marker = row?.review ? '!' : ' ';
@@ -73,17 +99,15 @@ export function tableLine(width: number, tab: number, entry?: Entry, rank = 0): 
       String(combo?.refs.length ?? (width < 46 ? 'Sess.' : 'Sessions')).padStart(width < 46 ? 7 : 9);
     return prefix + cell(label, width - prefix.length - count.length) + count;
   }
-  const originWidth = unused ? Math.floor(width * 0.4) : width >= 64 ? Math.min(32, Math.floor(width / 5)) : 0;
-  const origin = originWidth ? cell(entry ? source(entry) : 'Source', originWidth) : '';
+  if (tab === 2) return prefix + cell(entry ? title(entry) : 'Skill', width - prefix.length);
+  const originWidth = width >= 64 ? Math.min(32, Math.floor(width / 5)) : 0;
   let counts = '';
-  if (!unused) {
-    if (tab !== 1 && width >= 74) counts = (row ? category(row) : 'Pattern').padStart(10);
-    counts += (row ? String(row.sessions) : 'Sessions').padStart(9);
-    if (width >= 46) counts += (row ? String(row.loads) : 'Loads').padStart(8);
-    if (width >= 88) counts += (row ? String(row.shared) : 'Shared').padStart(10);
-  }
-  const name = cell(entry ? title(entry) : 'Skill', width - prefix.length - originWidth - counts.length - 2);
-  return `${prefix}${name}  ${origin}${counts}`;
+  if (tab !== 1 && width >= 74) counts = (row ? category(row) : 'Pattern').padStart(10);
+  counts += (row ? String(row.sessions) : 'Sessions').padStart(9);
+  if (width >= 46) counts += (row ? String(row.loads) : 'Loads').padStart(8);
+  if (width >= 88) counts += (row ? String(row.shared) : 'Shared').padStart(10);
+  const size = width - prefix.length - originWidth - counts.length - 2;
+  return prefix + skillCells(row, duplicate, size, originWidth) + (originWidth ? ' ' : '  ') + counts;
 }
 
 export function trend(row: Row, width: number, period: { date: string }[]): Line[] {
@@ -125,28 +149,31 @@ export function details(entry: Entry, subagent: boolean, width: number): Line[] 
     for (const part of wrap(text, width)) lines.push({ text: part, tone });
   }
   if ('skills' in entry) {
-    add(`Tasks: ${entry.tasks} · Main sessions: ${entry.refs.length}`, 'accent');
+    add(`⊞ Tasks: ${entry.tasks} · Main sessions: ${entry.refs.length}`, 'highlight');
     for (const member of entry.skills) add(`${member.name} · ${source(member)}`);
     add('Each task counts once, even if a skill loads more than once.', 'muted');
     if (entry.contrasts?.length) {
-      add('Full combination vs. the same combination without one skill', 'accent');
+      add('');
+      add('⇄ Full combination vs. the same combination without one skill', 'accent');
       add('The project, task type, model and companion skills match. This does not prove causation.', 'muted');
       for (const c of entry.contrasts) {
         add(`${indicators[c.indicator]} · ${c.project} · ${kinds[c.kind] ?? c.kind} · ${c.model}`, 'accent');
         add(`Adverse outcomes: ${c.withSkill.bad}/${c.withSkill.known} with the full combination, ${c.baseline.bad}/${c.baseline.known} without ${c.omitted.name} (${source(c.omitted)}). Difference: ${points.format(c.delta)} percentage points.`);
       }
     }
-    add('Session references', 'accent');
-    for (const ref of entry.refs) add(ref);
+    add('');
+    add('☷ Session references', 'accent');
+    for (const ref of entry.refs) add(ref, 'muted');
     return lines;
   }
-  add(entry.name, 'accent');
-  add(`Source: ${source(entry)}`);
-  if (!('sessions' in entry)) {
-    add('Unobserved during this period.', 'warning');
+  if (Bun.stringWidth(entry.name) + '◇ Details · '.length > width) add(entry.name, 'accent');
+  if ('sources' in entry) {
+    add('○ No loads in main sessions or subagents for this selection.', 'warning');
+    add(`▱ Installed sources: ${entry.sources.map(source).join(', ')}`, 'highlight');
     add('The skill may be new or the session history may be incomplete.');
     return lines;
   }
+  add(`▱ Source: ${source(entry)}`, 'highlight');
 
   const { sessions, shared, loads, via, comparisons } = entry;
   add(`${subagent ? 'Subagent' : 'Main'} sessions: ${sessions} · Shared with other skills: ${shared} · Loads: ${loads}`);
@@ -155,7 +182,7 @@ export function details(entry: Entry, subagent: boolean, width: number): Line[] 
     add(entry.category === null ? 'Pattern unknown: fewer than 10 main sessions loaded any skills.'
       : `Pattern: ${category(entry)} · Routine if loaded in ≥80% of main sessions that loaded skills.`);
     add('');
-    add('Task quality', 'accent');
+    add('◎ Task quality', 'accent');
     add(`Tasks excluded from comparison: ${entry.unassessed}`);
     if (entry.impact) add(`Tasks with observed outcomes: ${entry.impact.observed}/${entry.impact.tasks}. See the Impact tab (i) for details.`, 'muted');
     if (entry.review) add('! Needs review: each group has ≥10 measured tasks and the adverse outcome rate is ≥20 percentage points higher with this skill.', 'warning');
@@ -178,8 +205,8 @@ export function details(entry: Entry, subagent: boolean, width: number): Line[] 
     }
   }
   add('');
-  add('Session references', 'accent');
-  for (const ref of entry.refs) add(ref);
+  add('☷ Session references', 'accent');
+  for (const ref of entry.refs) add(ref, 'muted');
   if (!subagent) {
     for (const [i, c] of comparisons.entries()) {
       if (!c.withSkill.refs.length && !c.baseline.refs.length) continue;

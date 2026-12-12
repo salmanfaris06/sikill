@@ -44,7 +44,7 @@ test('navigate the overview, local hours, sessions, projects, trends and help', 
   expect(await ui.frame('ESCAPE', '9')).toContain('proyek-a');
   expect(await ui.frame('RETURN')).toContain('qdpro · lokal');
   expect(await ui.frame('ESCAPE', 's', 'RETURN')).toContain('Session ID: sesi-a');
-  expect(await ui.frame('ESCAPE', 'a')).toContain('[a Stats]');
+  expect(await ui.frame('ESCAPE', 'a')).toContain('▦ a Stats');
   expect(await ui.frame('[', 'RETURN')).toContain('Details · 2026-05-14');
   expect(await ui.frame('ESCAPE')).toContain('▣ 2026-05-14');
   expect(await ui.frame('4')).toContain('Not enough evidence');
@@ -78,6 +78,96 @@ test('Impact counts unique tasks, shows pair evidence and follows the selected p
   ui.resize(80, 24);
   expect(await ui.frame('7', 'RETURN')).toContain('Full set of skills loaded in one task.');
   expect(await ui.frame('ESCAPE', '5', 'RETURN')).toContain('This pair also counts');
+});
+
+test('project filters use full IDs while lists hide unambiguous project and source hashes', async () => {
+  const project = 'demo#01234567';
+  const source = '.agents#0123456789';
+  const sample: Snapshot = {
+    ...data, sessions: [{
+      ...data.sessions[0], project, loads: [{ name: 'audit', source, at, via: 'read' }],
+    }]
+  };
+  await using ui = await terminal(async (days, selected) => buildReport(sample, days, selected, at));
+  const overview = await ui.waitForFrame(text => text.includes('audit'));
+  expect(overview).toContain('.agents');
+  expect(overview).not.toContain('#012345');
+  expect(await ui.frame('i')).not.toContain('#012345');
+  expect(await ui.frame('RETURN')).toContain(source);
+  for (const tab of ['9', 's', 'p']) {
+    const frame = await ui.frame('ESCAPE', tab);
+    expect(frame).toContain('demo');
+    expect(frame).not.toContain('#012345');
+  }
+  const filtered = await ui.frame('END', 'RETURN');
+  expect(filtered).toContain('30 days · demo');
+  expect(filtered).toContain('audit');
+  expect(filtered).not.toContain('#012345');
+  expect(await ui.frame('RETURN')).toContain(project);
+});
+
+test('same-name projects and skills stay distinguishable and independently selectable', async () => {
+  const sample: Snapshot = {
+    ...data, sessions: ['a', 'b'].map(letter => ({
+      ...data.sessions[0], id: letter, project: `demo#${letter.repeat(8)}`,
+      loads: [{ name: 'audit', source: `.omp#${letter.repeat(10)}`, at, via: 'read' }],
+    }))
+  };
+  await using ui = await terminal(async (days, selected) => buildReport(sample, days, selected, at));
+  const overview = await ui.waitForFrame(text => text.includes('audit'));
+  expect(overview).toContain('.omp#aaaaaaaaaa');
+  expect(overview).toContain('.omp#bbbbbbbbbb');
+  const menu = await ui.frame('p');
+  expect(menu).toContain('demo#aaaaaaaa');
+  expect(menu).toContain('demo#bbbbbbbb');
+  const filtered = await ui.frame('END', 'RETURN');
+  expect(filtered).toContain('30 days · demo#bbbbbbbb');
+  expect(filtered).toContain('1 session · 1 skill · 1 load');
+  expect(filtered).not.toContain('.omp#');
+  expect(await ui.frame('RETURN')).toContain('.omp#bbbbbbbbbb');
+});
+
+test('Unobserved counts names once and excludes loads from any source or subagent in scope', async () => {
+  const sample: Snapshot = {
+    warnings: 0,
+    inventory: ['audit', 'build', 'docs', 'lint'].flatMap(name =>
+      ['.omp', '.agents'].map(provider => ({ name, source: `${provider}#${name}`, project: null }))),
+    sessions: [
+      { ...data.sessions[0], loads: [{ name: 'audit', source: '.omp#audit', at, via: 'read' }] },
+      { ...data.sessions[0], id: 'sub', subagent: true, loads: [{ name: 'build', source: '?', at, via: 'read' }] },
+      { ...data.sessions[0], id: 'old', loads: [{ name: 'docs', source: '?', at: at - 15 * 86_400_000, via: 'read' }] },
+    ],
+  };
+  await using ui = await terminal(async (days, selected) => buildReport(sample, days, selected, at));
+  await ui.waitForFrame(text => text.includes('audit'));
+  const unused = await ui.frame('3');
+  expect(unused).toContain('1/1');
+  expect(unused).toMatch(/1\s+lint/);
+  expect(unused).not.toMatch(/audit|build|docs|Source|\.omp|\.agents/);
+  const week = await ui.frame('d', 'HOME', 'RETURN');
+  expect(week).toContain('1/2');
+  expect(week).toMatch(/1\s+docs/);
+  expect(week).toMatch(/2\s+lint/);
+  await ui.frame('/');
+  await ui.mockInput.typeText('lint');
+  expect(await ui.frame('RETURN')).toContain('1/1');
+  const detail = await ui.frame('RETURN');
+  expect(detail).toContain('.omp#lint');
+  expect(detail).toContain('.agents#lint');
+});
+
+test('the applied period stays distinct from the cursor on a narrow terminal', async () => {
+  await using ui = await terminal();
+  await ui.waitForFrame(text => text.includes('audit'));
+  ui.resize(36, 11);
+  const menu = await ui.frame('d', 'HOME');
+  expect(menu).toContain('› ○ 7 days');
+  expect(menu).toContain('● 30 days');
+  expect(menu).toContain('Esc cancel');
+  expect(await ui.frame('RETURN')).toContain('7 days · All projects');
+  const applied = await ui.frame('d');
+  expect(applied).toContain('› ● 7 days');
+  expect(applied).toContain('○ 30 days');
 });
 
 test('search keeps keyboard shortcuts isolated during terminal resizing', async () => {
