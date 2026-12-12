@@ -11,6 +11,7 @@
     "start": "bun src/cli.ts",
     "check": "tsc --noEmit",
     "test": "bun test",
+    "smoke": "bun scripts/smoke.ts",
     "build": "bun build --compile --minify src/cli.ts --outfile dist/sikill && bun scripts/notices.ts"
   },
   "dependencies": {

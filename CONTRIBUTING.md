@@ -27,7 +27,7 @@ Run checks from the repository root after the last edit. For TypeScript changes,
 | Terminal | Run `bun test test/tui.test.ts` and the affected view or chart tests. Exercise the changed keys at 80×24 and 36×11 in an interactive terminal. Verify selection, visible counts, and the way back. Redirecting input or output selects JSON instead of the dashboard. |
 | Names or filters | Check two same-name projects and two sources of one skill. Verify that the correct IDs survive filtering and JSON export. Unobserved lists a name once, and only if neither main sessions nor subagents loaded it in scope. |
 | CLI or JSON | Compare `bun run start --help` with the documented flags. Parse stdout from `--json` using isolated fixtures and assert the affected values. Check the exit status on invalid input. |
-| Packaging | Run `bun run build`. Launch the compiled binary with `--help` and verify the license files produced by `scripts/notices.ts`. |
+| Packaging | Run `bun run build` and `bun run smoke`. For native dependencies, verify the [platform matrix](.github/workflows/native.yml) before merging. |
 | Documentation only | Resolve changed links and anchors. Check command examples against `package.json` or CLI help. Skip unrelated builds and tests. |
 
 ## Open a pull request

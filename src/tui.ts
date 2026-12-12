@@ -1,3 +1,4 @@
+import './libc';
 import { bg, createCliRenderer, fg, InputRenderable, InputRenderableEvents, StyledText, TextRenderable, type CliRenderer } from '@opentui/core';
 import type { Days, GetReport, Report } from './model';
 import { clip, fitIdentifier, trend, wrap, type Line, type Tone } from './view';

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- [Build or download Sikill](README.md#installation) for Linux x64 and ARM64 (glibc or musl), macOS Intel and Apple Silicon, or Windows x64. Linux selects the OpenTUI library for the local C runtime. These builds are available through GitHub Actions, not the v0.2.0 release.
+
 ## [0.2.0](https://github.com/salmanfaris06/sikill/releases/tag/v0.2.0) · 2026-12-13
 
 [Download Sikill for Windows x64](https://github.com/salmanfaris06/sikill/releases/download/v0.2.0/sikill.exe) · [License notices](https://github.com/salmanfaris06/sikill/releases/download/v0.2.0/sikill-licenses.zip)
