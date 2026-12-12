@@ -1,0 +1,16 @@
+{
+  "name": "sikill",
+  "version": "0.1.0",
+  "description": "Laporan penggunaan skill dan kualitas tugas OMP di terminal",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "sikill": "./src/cli.ts" },
+  "scripts": {
+    "start": "bun src/cli.ts",
+    "check": "tsc --noEmit",
+    "test": "bun test",
+    "build": "bun build --compile --minify src/cli.ts --outfile dist/sikill && bun scripts/notices.ts"
+  },
+  "dependencies": { "@opentui/core": "0.9.17" },
+  "devDependencies": { "@types/bun": "1.4.5", "typescript": "7.0.2" }
+}

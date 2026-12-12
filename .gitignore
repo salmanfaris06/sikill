@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.sqlite*
+*.db*
+*.jsonl
+.codebase-memory/
+/tokscale-2026-wrapped.png
