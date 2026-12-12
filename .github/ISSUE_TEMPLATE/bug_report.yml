@@ -1,0 +1,36 @@
+name: Bug report
+description: Report a crash, an incorrect count or unexpected terminal behavior.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first. Use invented data. Do not upload session logs, databases, private paths, session IDs or unredacted screenshots.
+  - type: input
+    id: environment
+    attributes:
+      label: Version and environment
+      description: Include the release or commit, OS and terminal. For a source run, include the Bun version.
+      placeholder: v0.1.0, Windows x64, Windows Terminal, 80x24
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Include the command or keys, period and project filter. For counts, describe a small synthetic session.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: For a metric, show how you calculated the expected number.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Actual result
+      description: Include relevant warnings and whether the issue affects the dashboard, JSON or both.
+    validations:
+      required: true

@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest a change to the dashboard, JSON report or workflow.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first. Use invented examples instead of real OMP transcripts or exports.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to find out?
+      description: Describe your current workflow and what Sikill cannot tell you today.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What would a useful result look like?
+      description: Give a small example with the expected terminal view, command or JSON output. For a new metric, explain what counts once.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and trade-offs
+      description: Mention any workaround, compatibility concern or privacy limit.

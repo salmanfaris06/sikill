@@ -1,42 +1,30 @@
+<img src="logo.png" alt="Sikill" width="88">
+
 # Sikill
 
-> See which skills [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) loads most often and compare task outcomes with and without them. Sikill runs locally in your terminal.
+See which skills [Oh My Pi (OMP)](https://github.com/can1357/oh-my-pi) loads most often, find installed skills missing from recent sessions, and compare task outcomes with and without a skill. Sikill reads local session logs in your terminal.
 
 [![Bun](https://img.shields.io/badge/runtime-Bun-14151a?style=flat-square&logo=bun)](https://bun.sh/)
 [![OpenTUI](https://img.shields.io/badge/terminal-OpenTUI-20546b?style=flat-square)](https://github.com/anomalyco/opentui)
 [![MIT](https://img.shields.io/badge/license-MIT-287859?style=flat-square)](LICENSE)
 
-[Quick start](#quick-start) · [Keyboard shortcuts](#keyboard-shortcuts) · [Reading the Impact tab](#reading-the-impact-tab) · [CLI and JSON](#cli-and-json) · [Privacy](#privacy)
+**[Download sikill.exe for Windows x64](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe)** · [Release notes](https://github.com/salmanfaris06/sikill/releases/latest)
 
-```text
- ◈ Sikill                                             ◷ 30 days · All projects
+[Quick start](#quick-start) · [Keyboard shortcuts](#keyboard-shortcuts) · [Impact](#reading-the-impact-tab) · [CLI and JSON](#cli-and-json) · [Privacy](#privacy) · [Documentation](docs/index.md)
 
-  ◫ o Overview  i Impact  1 Ranking  8 Daily  9 Projects  s Sessions  a Stats ›
+![Sikill Overview showing daily loads by method and six skills ranked by unique sessions](docs/overview.png)
 
- ▥ Daily loads · main sessions              117 sessions · 5 skills · 213 loads
-  19 │                                                                  ▓
-     │                 ▓                  ▓                    ▓        █
-     │                 █                  █             ▓      █        █
-  10 │       ▓         █      ▓        ▓  █ ▓ ▓         █      █ █    █ █  ▓
-     │█      █      █  █ ▓    █ ▓      █  █ █ █       ▓ █ ▓    █ █    █ █  █
-     │█  █ █ █  · █ █  █ █ █  █ █  · █ █  █ █ █  █ █  █ █ █  █ █ █  █ █ █  █
- 2026-05-01                       1 day/bar                        2026-05-30
- █ Reads 167  ▓ Commands 46  ░ Other 0  Total 213
-
- ≡ Ranking · unique sessions ──────────────────────────────────────────── 1/5
-       #  Skill                     Source           Pattern Sessions   Loads
- ›     1  code-review               global          Specific       76      76
-       2  diagnosing-bugs           global          Specific       55      55
-       3  tdd                       global          Specific       40      40
-       4  create-readme             global          Specific       24      24
-       5  refactor                  global          Specific       18      18
-```
-
-*Overview with sample data. The terminal layout takes inspiration from [Tokscale](https://github.com/junhoyeo/tokscale).*
+*Overview with synthetic data. Terminal layout inspired by [Tokscale](https://github.com/junhoyeo/tokscale).*
 
 ## Quick start
 
-You'll need [Bun](https://bun.sh/), Git, and local OMP session logs in JSONL format. Run these commands in an interactive terminal:
+**Windows x64:** Download the EXE above and open PowerShell in the download folder. You don't need Bun or Git.
+
+```powershell
+.\sikill.exe
+```
+
+**From source:** Install [Bun](https://bun.sh/) and Git, then run:
 
 ```sh
 git clone https://github.com/salmanfaris06/sikill.git
@@ -45,9 +33,13 @@ bun install --frozen-lockfile
 bun run start
 ```
 
-Sikill opens **Overview** with the last 30 days across all projects. Select a skill with `↑` or `↓` and press `Enter` to see how it loaded. Press `Esc`, then `i` to explore task outcomes.
+Sikill opens **Overview** with the last 30 days across all projects. Use a terminal at least 36 columns wide and 11 rows high. At 80×24 you can see the chart and ranking together when there's activity.
 
-The chart counts every load. The ranking counts unique main sessions. If an agent reads the same skill five times in one session, that adds **one session** and **five loads**. Subagent activity appears separately.
+## Explore your sessions
+
+- **Find frequent skills.** The chart counts every load. The ranking counts unique main sessions. Five reads of one skill in one session add five loads but only one session. Select a row with `↑` or `↓` and press `Enter` to inspect it.
+- **Find gaps.** Press `Esc` to return to the list, then `3` for **Unobserved**. Change the period with `d` or the project with `p` before deciding whether to remove a skill.
+- **Compare outcomes.** Press `i` for [Impact](#reading-the-impact-tab). Press `5` to see which skills loaded together.
 
 > [!TIP]
 > Empty dashboard? Press `d` and select **All time**. Sikill looks for logs in `~/.omp/agent/sessions/` or `$PI_CODING_AGENT_DIR/sessions/` if set. Use `--sessions` to point it elsewhere.
@@ -70,7 +62,7 @@ The chart counts every load. The ranking counts unique main sessions. If an agen
 
 The dashboard hides project and source hashes unless two labels would look the same. Details and JSON retain the identifiers.
 
-A skill is **routine** if it appears in at least 80% of main sessions with skill loads. Sikill waits for at least 10 such sessions in the current view before classifying skills.
+See [how Sikill counts activity](docs/metrics.md) for routine skills, pairs, and the difference between a task and a session.
 
 ## Reading the Impact tab
 
@@ -89,19 +81,14 @@ Press `Enter` to inspect test results, command exit status, and user corrections
 
 The interface is in English. Sikill recognizes task descriptions and explicit feedback in both English and Indonesian.
 
-To assess `tdd`, for example, Sikill compares tasks that loaded `code-review` + `tdd` against tasks that loaded only `code-review`. The project, task type, and model must match. Only **exact matches** affect recommendations.
-
-| Recommendation | What it means |
-| --- | --- |
-| Gather evidence | No indicator has at least 10 measured tasks in each matched group. |
-| Keep for now | At least one indicator has enough evidence. None meets the review threshold. |
-| Review | With at least 10 measured tasks per group, the adverse outcome rate is at least 20 percentage points higher with the skill. For example, tests failed in 4 of 10 tasks with the skill and 2 of 10 without it. |
-| Prioritize fixes | The same indicator triggered a review in at least two projects. |
+To assess `tdd`, Sikill can compare tasks that loaded `code-review` + `tdd` against tasks that loaded only `code-review`. The project, task type, and model must match. See [recommendations and thresholds](docs/metrics.md#recommendations) to understand why a skill appears in **Needs review**.
 
 > [!IMPORTANT]
-> A load tells you that OMP supplied the instructions. It doesn't prove the agent followed them or that the skill caused the outcome. Check individual tasks before changing a skill. See [how Sikill measures usage and outcomes](docs/research/penggunaan-dan-dampak-skill.md).
+> A recorded load doesn't prove the agent followed the instructions or that the skill caused the outcome. Check individual tasks before changing a skill.
 
 ## CLI and JSON
+
+To export a report from PowerShell, run `.\sikill.exe --json`. From a source checkout:
 
 ```sh
 bun run start --help
@@ -118,7 +105,9 @@ bun run start --json
 | `--no-motion` | Start without animations. |
 | `-h`, `--help` | Show CLI help. |
 
-Sikill automatically prints JSON when either input or output isn't an interactive terminal. Read `coverage` for overall evidence coverage, `main[].impact` for individual skills, and `combinations[].contrasts` for matched comparisons.
+Sikill prints JSON when either input or output isn't an interactive terminal. Read `coverage` for overall evidence coverage, `main[].impact` for individual skills, and `combinations[].contrasts` for matched comparisons. Unlike **Unobserved**, `unused` keeps separate inventory entries by source.
+
+For a project's local inventory, start Sikill in that project's directory. Changing the project filter doesn't scan another directory. Use `--skills` to choose the inventory explicitly.
 
 ## Privacy
 
@@ -126,10 +115,6 @@ Sikill scans local logs at startup and when you press `r`. The cache stores metr
 
 ## Development
 
-```sh
-bun run check  # Check TypeScript types
-bun test       # Run tests
-bun run build  # Compile the executable and copy license files to dist/
-```
+[Run an isolated example](docs/development.md) · [Contribute or review](CONTRIBUTING.md) · [Agent instructions](AGENTS.md) · [Changelog](CHANGELOG.md)
 
-Run `./dist/sikill` or `.\dist\sikill.exe` on Windows. For local development, `bun run start` runs the source directly without a build.
+The [documentation index](docs/index.md) links to the architecture, metric definitions, terminal design, and release procedure.
