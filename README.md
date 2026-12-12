@@ -24,7 +24,9 @@ Explore local sessions and compare task outcomes with and without a skill, direc
 | [![Sikill terminal showing 224 loads in 121 sessions and six skills ranked by unique sessions](docs/overview.png)](docs/overview.png) |
 
 > [!TIP]
-> **For multi-agent support, [run from source](#quick-start) or [build the Windows executable](#build-from-source).** The [v0.1.0 release](https://github.com/salmanfaris06/sikill/releases/tag/v0.1.0) reads Oh My Pi history only.
+> **[Download Sikill for Windows x64](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe)** · [Release notes and checksums](https://github.com/salmanfaris06/sikill/releases/latest)
+>
+> Upgrading from v0.1.0? Sikill now scans all supported local agents by default. Use `--agent omp` to keep the previous history scope.
 
 ## Overview
 
@@ -142,7 +144,14 @@ Paths are representative defaults. `App` means the platform's application data d
 
 ### Quick start
 
-Install [Bun](https://bun.sh/) and Git. Run these commands to open the dashboard with local history:
+**Windows x64:** [Download sikill.exe](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe). Open PowerShell in the download directory. List the agents with local data, then open the dashboard:
+
+```powershell
+.\sikill.exe --agents
+.\sikill.exe
+```
+
+**From source:** Install [Bun](https://bun.sh/) and Git, then run:
 
 ```sh
 git clone https://github.com/salmanfaris06/sikill.git
@@ -165,14 +174,9 @@ bun run build
 
 Keep `dist/LICENSE` and `dist/licenses/` with the executable when distributing it. See the [release procedure](docs/release.md).
 
-<details>
-<summary>Use a published Windows binary without installing Bun</summary>
-
-[Download sikill.exe](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe) and check the [release notes](https://github.com/salmanfaris06/sikill/releases/latest). Open PowerShell in the download directory and run `.\sikill.exe --help`. If `--agent` is absent, use the source instructions above for multi-agent support.
-
-</details>
-
 ## Usage
+
+In PowerShell, replace `bun run start` with `.\sikill.exe` if you downloaded the executable.
 
 ```sh
 bun run start --agents

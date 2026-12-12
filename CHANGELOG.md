@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## [0.2.0](https://github.com/salmanfaris06/sikill/releases/tag/v0.2.0) · 2026-12-13
+
+[Download Sikill for Windows x64](https://github.com/salmanfaris06/sikill/releases/download/v0.2.0/sikill.exe) · [License notices](https://github.com/salmanfaris06/sikill/releases/download/v0.2.0/sikill-licenses.zip)
 
 - Scan [66 local clients and two provider attributions](README.md#supported-agents) by default. For the previous Oh My Pi scope, run `sikill --agent omp`.
 - Inspect [local evidence](docs/metrics.md#agent-status) with `--agents` or `?` then `End`. Use `--agent` repeatedly or pass comma-separated IDs. [Import a directory](README.md#local-agents-and-imports) with `--sessions` and one agent ID. Without an ID, `--sessions` still reads OMP JSONL.
