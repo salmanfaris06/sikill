@@ -327,7 +327,7 @@ Use **All time** in the terminal if these dates fall outside the 30-day JSON win
 | Claude Desktop reports `unrecognized` | The binary IndexedDB manifest identifies a store, not a verified load. Use retained Code or Cowork JSONL, or import an export. |
 | No comparison in Impact | Check for a known project, task type, model and measured outcomes. A baseline must come from the same agent. |
 | JSON instead of the dashboard | Run without pipes or redirection in an interactive terminal. |
-| Linux loader or OpenTUI error | Match the archive to your architecture and libc. If both loaders are installed, set `OPENTUI_LIBC=musl` or `OPENTUI_LIBC=glibc` before building and running. This selects the renderer, not the executable's loader. |
+| Linux loader or OpenTUI error | Match the archive to your architecture and libc. If both loaders are installed, set `OPENTUI_LIBC=musl` or `OPENTUI_LIBC=glibc` before building or running from source. Standalone builds embed the selected renderer. |
 
 ## Privacy
 
