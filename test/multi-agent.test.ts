@@ -249,6 +249,25 @@ test('damaged and unreadable sources cannot suppress other agents or leak raw da
   await expect(scan(options, controller.signal)).rejects.toThrow();
 });
 
+test('CLI reports only public diagnostics when an isolated import fails', async () => {
+  await using local = await fixture();
+  await local.put('imports/one.jsonl', jsonl(portable(at)));
+  await local.put('blocked', 'not a directory');
+  const cases = [
+    ['invalid', local.database, 'Unknown agent. Use --agents to list valid IDs.'],
+    ['claude,codex', local.database, 'Use --sessions DIR with at most one --agent ID.'],
+    ['omp', join(local.home, 'blocked', 'stats.sqlite'), 'Could not open the report. Check --help, input paths and permissions.'],
+  ];
+  for (const [agent, db, message] of cases) {
+    const result = Bun.spawnSync([process.execPath, 'src/cli.ts', '--json', '--agent', agent,
+      '--sessions', join(local.home, 'imports'), '--skills', join(local.home, 'skills'), '--db', db]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout.toString()).toBe('');
+    expect(result.stderr.toString().trim()).toBe(`Sikill: ${message}`);
+    expect(result.stderr.toString()).not.toContain(local.home);
+  }
+});
+
 test('CLI isolates imports, filters local sources, lists evidence and rejects ambiguous input', async () => {
   await using local = await fixture();
   const now = Date.now() - 2000;

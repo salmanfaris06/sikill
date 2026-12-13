@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agentSources, type AgentCatalog } from './agents';
+import { diagnostic, invalidScope, unknownAgent } from './diagnostics';
 import { projectKey } from './identity';
 import type { GetReport, Snapshot } from './model';
 import { buildReport } from './report';
@@ -52,11 +53,11 @@ async function main() {
   const catalog = agentSources(home, cwd, process.env, process.platform);
   const ids = new Set(values.agent?.flatMap(value => value.split(',').map(id => id.trim().toLowerCase())));
   for (const id of ids) {
-    if (!Object.hasOwn(catalog, id)) throw new Error('Unknown agent. Use --agents to list valid IDs.');
+    if (!Object.hasOwn(catalog, id)) throw new Error(unknownAgent);
   }
   let sessions: AgentCatalog | string = catalog;
   if (values.sessions !== undefined) {
-    if (!values.sessions.trim() || ids.size > 1) throw new Error('Use --sessions DIR with at most one --agent ID.');
+    if (!values.sessions.trim() || ids.size > 1) throw new Error(invalidScope);
     const [id] = ids;
     sessions = !id ? values.sessions : {
       [id]: { name: catalog[id].name, sources: [{ dir: values.sessions, pattern: /\.(?:json|chat|(?:jsonl|ndjson)(?:\.(?:zst|zstd|gz))?|db|sqlite3?)$/i }] },
@@ -102,8 +103,6 @@ async function main() {
 }
 
 main().catch(error => {
-  const message = error instanceof Error ? error.message : '';
-  const safe = /^(Unknown agent\.|Use --sessions |Cannot read the session directory\.)/.test(message);
-  console.error('Sikill:', safe ? message : 'Could not open the report. Check --help, input paths and permissions.');
+  console.error('Sikill:', diagnostic(error));
   process.exitCode = 1;
 });

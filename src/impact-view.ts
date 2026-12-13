@@ -1,5 +1,5 @@
 import type { Comparison, Counts, Exploratory, Indicator, OutcomeSummary, Row, SkillImpact, TaskMetrics } from './model';
-import { amount, cell, clip, indicators, kinds, line, meter, points, skillCells, skillList, source, wrap, type Line, type Tone } from './view';
+import { amount, cell, clip, indicators, kinds, line, meter, points, skillCells, skillList, source, wrap, type Line, type SkillHint, type Tone } from './view';
 
 const actions = {
   insufficient: 'Gather evidence', retain: 'Keep for now',
@@ -15,8 +15,6 @@ const shortActions = {
 const reasons = {
   insufficient: 'No exact comparison has at least 10 measured tasks in each group for the same indicator.',
   retain: 'At least one exact comparison has 10 or more measured tasks in each group. None triggered a review.',
-  review: 'In an exact comparison, the adverse outcome rate was at least 20 percentage points higher with this skill.',
-  improve: 'At least two projects show a consistent review signal. Check the evidence manually before changing the skill.',
 };
 
 function percent(part: number, total: number): string {
@@ -27,7 +25,7 @@ function percent(part: number, total: number): string {
   return `${value}%`;
 }
 
-export function impactLine(width: number, row?: Row, duplicate = false): Line {
+export function impactLine(width: number, row?: Row, hint?: SkillHint): Line {
   const data = row?.impact;
   const full = width >= 56;
   const originWidth = width >= 86 ? Math.min(32, Math.floor(width / 4)) : 0;
@@ -39,7 +37,7 @@ export function impactLine(width: number, row?: Row, duplicate = false): Line {
   const barWidth = width >= 68 ? 10 : 0;
   const countWidth = Math.min(width - action.length - originWidth - barWidth - 12, Math.max(full ? 14 : 9, count.length));
   const size = width - originWidth - action.length - countWidth - 7 - barWidth;
-  const name = skillCells(row, duplicate, size, originWidth ? originWidth - 1 : 0);
+  const name = skillCells(row, hint, size, originWidth ? originWidth - 1 : 0);
   const bar = !barWidth ? [] : row ? meter(data?.observed ?? 0, data?.tasks ?? 0, barWidth, 'highlight')
     : [{ text: cell('Coverage', barWidth) }];
   return line([
@@ -132,20 +130,47 @@ function comparison(c: Comparison | Exploratory, add: AddLine) {
   }
 }
 
+function trigger(c: Comparison, add: AddLine) {
+  add(`Exact · ${indicators[c.indicator]} · adverse/measured`, 'warning');
+  add(`With skill: ${result(c.withSkill)} · Without skill: ${result(c.baseline)}`);
+  add(`${points.format(c.delta!)} percentage points · Project: ${c.project}`, 'highlight');
+}
+
+function reviewEvidence(comparisons: Comparison[], action: 'review' | 'improve', add: AddLine) {
+  add(`${actionIcons[action]} ${actions[action]}`, actionTones[action]);
+  if (action === 'review') return trigger(comparisons.find(c => c.review)!, add);
+
+  const first = new Map<Indicator, Comparison>();
+  for (const c of comparisons) {
+    if (!c.review) continue;
+    const prior = first.get(c.indicator);
+    if (!prior) first.set(c.indicator, c);
+    else if (prior.project !== c.project) {
+      trigger(prior, add);
+      trigger(c, add);
+      return;
+    }
+  }
+}
+
 export function impactDetails(row: Row, width: number): Line[] {
   const lines: Line[] = [];
   const add = writer(lines, width);
+  const data = row.impact;
+  if (data?.recommendation === 'review' || data?.recommendation === 'improve') {
+    reviewEvidence(row.comparisons, data.recommendation, add);
+  }
   if (Bun.stringWidth(row.name) + '◇ Details · '.length > width) add(row.name, 'accent');
   add(`▱ Source: ${source(row)} · Main sessions: ${row.sessions} · Loads: ${row.loads}`, 'highlight');
-  const data = row.impact;
   if (!data) {
     add('Impact data unavailable.', 'muted');
     return lines;
   }
   const { recommendation } = data;
-  add(`${actionIcons[recommendation]} ${actions[recommendation]}`, recommendation === 'retain' ? 'read'
-    : recommendation === 'insufficient' ? 'muted' : 'warning');
-  add(reasons[recommendation]);
+  if (recommendation === 'retain' || recommendation === 'insufficient') {
+    add(`${actionIcons[recommendation]} ${actions[recommendation]}`, actionTones[recommendation]);
+    add(reasons[recommendation]);
+  }
   add('');
   outcomes(data, add);
   add(`Tasks eligible for grouping by agent, project, model and task type: ${data.eligible}`);
@@ -153,15 +178,15 @@ export function impactDetails(row: Row, width: number): Line[] {
   add('');
   add('⇄ Adverse outcome comparisons', 'accent');
   add('The agent, project, model and task type match. Difference = rate with skill minus rate without skill. This does not prove causation.', 'muted');
-  add('◇ Exploratory · companion skills may differ', 'highlight');
-  add('Other skills may affect the outcome. These comparisons do not affect the recommendation.', 'muted');
-  if (!data.exploratory.length) add('No indicator has measurements in both groups.');
-  for (const c of data.exploratory) comparison(c, add);
-  add('');
   add('≡ Exact and similar matches', 'highlight');
   add('Exact: companion skills match. Review if each group has ≥10 measured tasks and the difference is ≥20 percentage points.', 'muted');
   add('Similar: routine skills also differ. These comparisons do not affect the recommendation.', 'muted');
   if (!row.comparisons.length) add('No comparable task groups yet.');
   for (const c of row.comparisons) comparison(c, add);
+  add('');
+  add('◇ Exploratory · companion skills may differ', 'highlight');
+  add('Other skills may affect the outcome. These comparisons do not affect the recommendation.', 'muted');
+  if (!data.exploratory.length) add('No indicator has measurements in both groups.');
+  for (const c of data.exploratory) comparison(c, add);
   return lines;
 }

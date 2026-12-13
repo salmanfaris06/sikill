@@ -58,13 +58,14 @@ test('each average uses its own measured task count and distinguishes zero from 
   expect(text).toContain('Passed after failure: 0.25 (n=4) · total 1');
 });
 
+const context = { project: 'demo', kind: 'review', model: 'model-a', indicator: 'tests' as const };
+const comparison: Comparison = {
+  ...context, match: 'exact', companions: [], controlSkills: [],
+  withSkill: { bad: 3, known: 10, unknown: 0, refs: ['private-session'] },
+  baseline: { bad: 2, known: 20, unknown: 1, refs: [] }, delta: 20, review: true,
+};
+
 test('differences subtract the rate without the skill and separate exploratory from exact comparisons', () => {
-  const context = { project: 'demo', kind: 'review', model: 'model-a', indicator: 'tests' as const };
-  const comparison: Comparison = {
-    ...context, match: 'exact', companions: [], controlSkills: [],
-    withSkill: { bad: 3, known: 10, unknown: 0, refs: ['private-session'] },
-    baseline: { bad: 2, known: 20, unknown: 1, refs: [] }, delta: 20, review: true,
-  };
   const text = details({
     ...row, review: true, comparisons: [comparison],
     impact: {
@@ -72,6 +73,15 @@ test('differences subtract the rate without the skill and separate exploratory f
       exploratory: [{ ...context, withSkill: { bad: 3, known: 10 }, baseline: { bad: 12, known: 30 }, delta: -10 }],
     },
   });
+  const opening = text.split('Observed outcomes:')[0];
+  expect(opening).toContain('! Review');
+  expect(opening).toContain('Exact · Test results');
+  expect(opening).toContain('With skill: 3/10 (30%) · Without skill: 2/20 (10%)');
+  expect(opening).toContain('+20 percentage points · Project: demo');
+  expect(text.indexOf('+20 percentage points')).toBeLessThan(text.indexOf('Averages per task'));
+  expect(text.indexOf('+20 percentage points')).toBeLessThan(text.indexOf('-10 percentage points'));
+  expect(text.indexOf('! Needs review · Exact')).toBeLessThan(text.indexOf('Exploratory · Test results'));
+  expect(text).toContain('This does not prove causation');
   expect(text).toContain('Exploratory · Test results · demo');
   expect(text).toContain('Without skill: 12/30 (40%)');
   expect(text).toContain('Difference in adverse outcome rates: -10 percentage points');
@@ -80,6 +90,48 @@ test('differences subtract the rate without the skill and separate exploratory f
   expect(text).toContain('Without skill: 2/20 (10%) · 1 unknown');
   expect(text).toContain('Difference in adverse outcome rates: +20 percentage points');
   expect(text).not.toContain('private-session');
+});
+
+test('Prioritize fixes opens with separate evidence for the same indicator in two distinct projects', () => {
+  const project = '文'.repeat(44) + '#11111111';
+  const entry: Row = {
+    ...row, review: true, name: '文'.repeat(60), impact: { ...impact, recommendation: 'improve' },
+    comparisons: [
+      { ...comparison, indicator: 'lint', project: 'other' },
+      { ...comparison, project },
+      { ...comparison, project, model: 'model-b', withSkill: { ...comparison.withSkill, bad: 9 }, delta: 80 },
+      { ...comparison, project: 'second', withSkill: { ...comparison.withSkill, bad: 5 }, delta: 40 },
+    ],
+  };
+  const text = details(entry);
+  const opening = text.split('Observed outcomes:')[0];
+  expect(opening).toContain('Prioritize fixes');
+  expect(opening.match(/Exact · Test results/g)).toHaveLength(2);
+  expect(opening).toContain(`+20 percentage points · Project: ${project}`);
+  expect(opening).toContain('+40 percentage points · Project: second');
+  expect(opening).toContain('With skill: 5/10 (50%) · Without skill: 2/20 (10%)');
+  expect(opening).not.toMatch(/Lint|other|\+80/);
+  expect(text).toContain('Exact · Lint · other');
+  expect(text).not.toContain('private-session');
+  for (const width of [34, 78]) {
+    const lines = impactDetails(entry, width);
+    expect(lines.slice(0, 7).map(line => line.text).join(' ')).toContain('Exact · Test results');
+    for (const line of lines) expect(Bun.stringWidth(line.text)).toBeLessThanOrEqual(width);
+  }
+});
+
+test('Impact distinguishes wide names with shared hash prefixes on both sides of the Source threshold', () => {
+  for (const width of [32, 85, 86]) {
+    const labels = [1, 2].map(ordinal => {
+      const entry = { ...row, name: '文'.repeat(40), source: `managed-skills#123456789${ordinal}`, impact };
+      const { text } = impactLine(width, entry, { ordinal, sameProvider: true });
+      expect(Bun.stringWidth(text)).toBe(width);
+      expect(text).toMatch(/3\/5\s+60%\s+○ Gather/);
+      expect(text.includes('managed-skills')).toBe(width >= 86);
+      return text;
+    });
+    expect(labels[0]).not.toBe(labels[1]);
+  }
 });
 
 test('similar groups with no measured baseline show no difference', () => {

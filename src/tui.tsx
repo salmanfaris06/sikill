@@ -2,6 +2,7 @@ import { createCliRenderer, type CliRenderer } from '@opentui/core';
 import { createRoot, flushSync } from '@opentui/react';
 import type { ReactNode } from 'react';
 import type { Days, GetReport, Report } from './model';
+import { diagnostic } from './diagnostics';
 import { clip, trend, wrap, type Line } from './view';
 import { masthead, overviewStatus, overviewSummary, section, shortcuts } from './chrome';
 import { Lines } from './ui/lines';
@@ -147,8 +148,9 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     let available = height - 1 - Number(roomy);
 
     if (!report || error !== undefined) {
-      const lines: Line[] = [{ text: `× Could not load ${targetScope}`, tone: 'error' }];
-      for (const text of wrap(error!, width).slice(0, height - 5)) lines.push({ text });
+      const lines: Line[] = [];
+      for (const text of wrap(`× Could not load ${targetScope}`, width)) lines.push({ text, tone: 'error' });
+      for (const text of wrap(error!, width)) lines.push({ text });
       footer.push(report ? shortcuts('r retry', 'Esc back', 'q quit') : shortcuts('r retry', 'q quit'));
       body = <Lines lines={lines} width={width} />;
     } else if (mode === 'period' || mode === 'project') {
@@ -328,7 +330,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     try {
       report = await getReport(nextDays, nextProject, refresh, lifetime.signal);
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause);
+      error = diagnostic(cause);
     } finally {
       loading = false;
     }

@@ -86,14 +86,27 @@ export function cell(text: string, width: number): string {
   return value + ' '.repeat(width - Bun.stringWidth(value));
 }
 
-export function skillCells(row: Row | undefined, duplicate: boolean, size: number, originWidth: number) {
-  let name = row?.name ?? 'Skill';
+export type SkillHint = { ordinal: number; sameProvider: boolean };
+
+function numbered(label: string, width: number, hint: SkillHint) {
+  const suffix = `[${hint.ordinal}]`;
+  return cell(clip(label, width - suffix.length) + suffix, width);
+}
+
+export function skillCells(row: Row | undefined, hint: SkillHint | undefined, size: number, originWidth: number) {
+  const name = row?.name ?? 'Skill';
   if (!originWidth) {
-    if (row && duplicate) name = fitIdentifier(name + (row.source.match(/#[a-f0-9]{10}$/)?.[0] ?? ''), size);
-    return cell(name, size);
+    if (!row || !hint) return cell(name, size);
+    if (!hint.sameProvider) {
+      const label = `${name}:${row.source === '?' ? '?' : shortSource(row)}`;
+      if (Bun.stringWidth(label) <= size) return cell(label, size);
+    }
+    return numbered(name, size, hint);
   }
-  const provider = row ? (duplicate ? source(row) : shortSource(row)) : 'Source';
-  return cell(name, size) + ' ' + cell(fitIdentifier(provider, originWidth), originWidth);
+  const provider = row ? (hint?.sameProvider ? source(row) : shortSource(row)) : 'Source';
+  const origin = row && hint && Bun.stringWidth(provider) > originWidth
+    ? numbered(shortSource(row), originWidth, hint) : cell(provider, originWidth);
+  return cell(name, size) + ' ' + origin;
 }
 
 export function patternLine(width: number, view: 'Pairs' | 'Combinations', member: (skill: Skill) => string, combo?: Combination, rank = 0) {
@@ -118,7 +131,7 @@ export function patternLine(width: number, view: 'Pairs' | 'Combinations', membe
 }
 
 // Format only visible rows. Keep the session count visible on narrow terminals.
-export function tableLine(width: number, view: 'Main' | 'Subagents' | 'Unobserved', entry?: Row | Unobserved, rank = 0, duplicate = false, tableWidth = width) {
+export function tableLine(width: number, view: 'Main' | 'Subagents' | 'Unobserved', entry?: Row | Unobserved, rank = 0, hint?: SkillHint, tableWidth = width) {
   const row = entry && 'sessions' in entry ? entry : undefined;
   const number = entry ? String(rank) : '#';
   const marker = row?.review ? '!' : ' ';
@@ -132,7 +145,7 @@ export function tableLine(width: number, view: 'Main' | 'Subagents' | 'Unobserve
   if (width >= 46) counts += (row ? String(row.loads) : 'Loads').padStart(8);
   if (tableWidth >= 88) counts += (row ? String(row.shared) : 'Shared').padStart(10);
   const size = width - prefix.length - originWidth - counts.length - 2;
-  return line([index, { text: skillCells(row, duplicate, size, originWidth) + (originWidth ? ' ' : '  ') + counts }]);
+  return line([index, { text: skillCells(row, hint, size, originWidth) + (originWidth ? ' ' : '  ') + counts }]);
 }
 
 export function trend(row: Row, width: number, period: { date: string }[]): Line[] {

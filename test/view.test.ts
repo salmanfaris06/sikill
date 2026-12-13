@@ -32,6 +32,23 @@ test('wide names and control characters do not shift the session count', () => {
   expect(line.endsWith('2')).toBe(true);
 });
 
+test('rankings keep distinct markers and counts when the Source column appears or disappears', () => {
+  for (const width of [32, 63, 64]) {
+    const labels = [1, 2].map(ordinal => {
+      const entry = { ...row, name: '文'.repeat(40), source: `.agents#123456789${ordinal}` };
+      const { text } = tableLine(width, 'Main', entry, 1, { ordinal, sameProvider: true });
+      expect(Bun.stringWidth(text)).toBe(width);
+      expect(text).toMatch(width < 46 ? /\s2$/ : /\s2\s+3$/);
+      expect(text.includes('.agents')).toBe(width >= 64);
+      return text;
+    });
+    expect(labels[0]).not.toBe(labels[1]);
+  }
+  const entry = { ...row, name: 'go', source: '.omp#1234567890' };
+  expect(tableLine(63, 'Main', entry, 1, { ordinal: 1, sameProvider: false }).text).toContain('go:.omp');
+  expect(tableLine(63, 'Main', entry, 1).text).not.toContain('.omp');
+});
+
 test('trends preserve empty days and period boundaries without summing sessions across days', () => {
   const period = [{ date: '2026-04-09' }, { date: '2026-04-13' }];
   const days = trend(row, 34, period).map(line => line.text.trim().split(/\s+/).slice(0, 2));

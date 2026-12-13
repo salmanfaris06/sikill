@@ -1,5 +1,5 @@
 import type { ActivityDay, ActivityProject, ActivitySession, Combination, Report, Row, Skill } from './model';
-import { cell, details, fitIdentifier, line, patternLine, shortSource, source, tableLine, title, totals, wrap, type Entry, type Line, type Segment, type Unobserved } from './view';
+import { cell, details, fitIdentifier, line, patternLine, shortSource, source, tableLine, title, totals, wrap, type Entry, type Line, type Segment, type SkillHint, type Unobserved } from './view';
 import { combinationEvidence, impactDetails, impactLine } from './impact-view';
 
 export const tabs = {
@@ -14,7 +14,7 @@ export type View = typeof tabs[Tab]['views'][number];
 export const order = Object.keys(tabs) as Tab[];
 export type Item = Entry | ActivityDay | ActivityProject | ActivitySession;
 
-function conflicts<T>(items: T[], label: (item: T) => string): Set<T> {
+function conflicts<T>(items: Iterable<T>, label: (item: T) => string): Set<T> {
   const first = new Map<string, T>();
   const duplicates = new Set<T>();
   for (const item of items) {
@@ -31,19 +31,30 @@ const skillLabel = (row: Row) => `${row.name}:${shortSource(row)}`;
 
 export type DisplayNames = {
   project: (id: string) => string;
-  duplicate: (row: Row) => boolean;
+  skills: ReadonlyMap<Row, SkillHint>;
   member: (skill: Skill) => string;
 };
 
 export function displayNames(report: Report): DisplayNames {
   const projects = conflicts(report.projects, projectName);
-  const main = conflicts(report.main, skillLabel);
-  const subagents = conflicts(report.subagents, skillLabel);
-  const ambiguous = new Set<string>();
-  for (const row of conflicts(report.main, row => row.name)) ambiguous.add(row.name);
+  const skills = new Map<Row, SkillHint>();
+  // Assign ordinals in report order, before sorting, filtering or paging a view.
+  function distinguish(rows: Row[]) {
+    const repeated = conflicts(rows, row => row.name);
+    const providers = conflicts(repeated, skillLabel);
+    const ordinals = new Map<string, number>();
+    for (const row of repeated) {
+      const ordinal = (ordinals.get(row.name) ?? 0) + 1;
+      ordinals.set(row.name, ordinal);
+      skills.set(row, { ordinal, sameProvider: providers.has(row) });
+    }
+    return ordinals;
+  }
+  const ambiguous = distinguish(report.main);
+  distinguish(report.subagents);
   return {
     project: (id: string) => projects.has(id) ? id : projectName(id),
-    duplicate: (row: Row) => main.has(row) || subagents.has(row),
+    skills,
     member: skill => ambiguous.has(skill.name) ? `${skill.name}:${source(skill)}` : skill.name,
   };
 }
@@ -169,8 +180,8 @@ function dayLine(width: number, day?: ActivityDay) {
 
 export function rowText(width: number, view: View, names: DisplayNames, item?: Item, rank = 0, tableWidth = width) {
   const row = item && 'daily' in item ? item : undefined;
-  const duplicate = row && names.duplicate(row);
-  if (view === 'Impact') return impactLine(width, row, duplicate);
+  const hint = row && names.skills.get(row);
+  if (view === 'Impact') return impactLine(width, row, hint);
   const count = (value: number | undefined, name: string) => String(value ?? name).padStart(7);
   if (view === 'Daily') return dayLine(width, item as ActivityDay | undefined);
   if (view === 'Projects') {
@@ -199,7 +210,7 @@ export function rowText(width: number, view: View, names: DisplayNames, item?: I
   if (view === 'Pairs' || view === 'Combinations') {
     return patternLine(width, view, names.member, item as Combination | undefined, rank);
   }
-  return tableLine(width, view === 'Overview' ? 'Main' : view, item as Row | Unobserved | undefined, rank, duplicate,
+  return tableLine(width, view === 'Overview' ? 'Main' : view, item as Row | Unobserved | undefined, rank, hint,
     view === 'Overview' ? width : tableWidth);
 }
 

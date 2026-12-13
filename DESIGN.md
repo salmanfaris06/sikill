@@ -18,6 +18,8 @@ When space permits, Overview and the Main and Subagents views in Skills show **L
 
 In Impact, the coverage bar compares tasks with observed outcomes to all tasks for that skill. It does not measure success. A dash means no denominator. The report summary stays in scope when the review filter is on.
 
+Impact details open with the exact comparison behind **Review**. For **Prioritize fixes**, show the same indicator in two different projects, with separate counts and differences. Show task outcomes and averages next, then full exact and similar matches before exploratory comparisons. A difference in rates does not establish a cause.
+
 Activity → Daily shows 24 local hours when space permits. Each day's tallest bar marks its busiest hour. Dots mark hours without loads. Compare daily totals in **Loads**, not by bar height. Projects sorts by loads and Sessions shows the latest load first.
 
 Patterns shows the observed tasks and total tasks for each pair or combination. The bar encodes the same coverage as Impact. A pair can occur within a larger set. Combinations count only the full set. The summary follows the selected row because a task can contribute to several pairs.

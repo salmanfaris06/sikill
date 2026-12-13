@@ -143,6 +143,68 @@ test('same-name projects and skills stay distinguishable and independently selec
   expect(await ui.frame('RETURN')).toContain('.omp#bbbbbbbbbb');
 });
 
+test('Main, Subagents and Impact distinguish same-name sources and return to the selected installation', async () => {
+  const sources = ['.omp#1234567890', '.omp#1234567891', '.agents#1234567892', '?'];
+  const sample: Snapshot = {
+    ...data, warnings: 0, sessions: [false, true].flatMap(subagent =>
+      [...sources, subagent ? '.agents#1234567893' : '.omp#1234567894'].map((source, i) => ({
+        ...data.sessions[0], subagent, id: `${subagent}-${i}`,
+        loads: [{ name: i < sources.length ? 'go' : 'solo', source, at, via: 'read' as const }],
+      }))),
+  };
+  const report = buildReport(sample, 30, null, at);
+  await using ui = await terminal(async () => report);
+  await ui.waitForFrame(text => text.includes('solo'));
+  const selected = (text: string) => text.match(/^\s*› +(?:\d+ +)?((?:go|solo).*)$/m)?.[1].trimEnd();
+  for (const [width, height] of [[80, 24], [36, 11]]) {
+    ui.resize(width, height);
+    for (const key of ['2', 'TAB', '3']) {
+      const rows = key === 'TAB' ? report.subagents : report.main;
+      const labels = new Set<string>();
+      for (const [i, row] of rows.entries()) {
+        const frame = await ui.frame(i ? 'ARROW_DOWN' : key);
+        const label = selected(frame)!;
+        expect(label).toStartWith(row.name);
+        if (row.name === 'go') labels.add(label);
+        else {
+          expect(label).not.toMatch(/#|\[|:/);
+          if (width === 36 || key === '3') expect(label).not.toMatch(/\.omp|\.agents/);
+        }
+        const detail = await ui.frame('RETURN');
+        expect(detail).toContain(`Source: ${row.source === '?' ? 'Unknown' : row.source}`);
+        expect(selected(await ui.frame('ESCAPE'))).toBe(label);
+      }
+      expect(labels.size).toBe(sources.length);
+    }
+  }
+});
+
+test('Impact keeps a second source selected and its ordinal stable across filtering and resizing', async () => {
+  const sources = ['.omp#abcdef1234', '.omp#abcdef1235'];
+  const sample: Snapshot = {
+    ...data, sessions: Array.from({ length: 31 }, (_, i) => {
+      const loaded = i < 21;
+      const review = loaded && i >= 11;
+      return {
+        ...data.sessions[0], id: `case${i}`,
+        loads: loaded ? [{ name: 'go', source: sources[Number(review)], at, via: 'read' as const }] : [],
+        tasks: [{ at, firstLoad: loaded ? 0 : null, loadCount: Number(loaded), model: 'm', kind: 'review', outcomes: { tests: review } }],
+      };
+    }),
+  };
+  await using ui = await terminal(async (days, project) => buildReport(sample, days, project, at));
+  await ui.waitForFrame(text => text.includes(sources[0]));
+  ui.resize(36, 11);
+  expect(await ui.frame('3')).toMatch(/› go\[2\]\s+10\/10\s+100%\s+! Review/);
+  expect(await ui.frame('f')).toContain('› go[2]');
+  ui.resize(80, 24);
+  expect(await ui.frame()).toContain('› go[2]');
+  expect(await ui.frame('RETURN')).toContain(sources[1]);
+  expect(await ui.frame('ESCAPE', 'f', 'ARROW_DOWN')).toContain('› go[1]');
+  ui.resize(36, 11);
+  expect(await ui.frame('RETURN')).toContain(sources[0]);
+});
+
 test('Unobserved counts names once and excludes loads from any source or subagent in scope', async () => {
   const sample: Snapshot = {
     warnings: 0,
@@ -328,8 +390,23 @@ test('Needs review filters Impact without changing report coverage or losing tas
     expect(filtered).toContain('20/20');
     expect(filtered).toContain('extra');
     expect(filtered).not.toContain('base');
-    expect(await ui.frame('RETURN')).toContain('! Review');
-    expect(await ui.frame('ESCAPE', 'f')).toContain('base');
+    const detail = await ui.frame('RETURN');
+    expect(detail).toContain('! Review');
+    expect(detail).toContain('Exact · Test results');
+    expect(detail).not.toContain('Exploratory');
+    expect(detail).toContain('Esc back');
+    if (width === 80) {
+      expect(detail).toContain('With skill: 10/10 (100%)');
+      expect(detail).toContain('Without skill: 0/10 (0%)');
+      expect(detail).toContain('+100 percentage points');
+    }
+    const end = (await ui.frame('END')).replace(/\s+/g, ' ');
+    expect(end).toContain('Difference in adverse outcome rates: +100 percentage points');
+    expect(end).toContain('Esc back');
+    const back = await ui.frame('ESCAPE');
+    expect(back).toContain('Needs review: on');
+    expect(back).toContain('› extra');
+    expect(await ui.frame('f')).toContain('base');
   }
 });
 
@@ -440,6 +517,47 @@ test('quitting cancels the pending scan', async () => {
   ui.mockInput.pressKey('q');
   await ui.closed;
   expect(stopped).toBe(true);
+});
+
+test('scan diagnostics redact private errors, preserve exact public text and keep recovery controls usable', async () => {
+  const safe = 'Cannot read the session directory. Check --sessions and read permissions.';
+  const fallback = 'Could not open the report. Check --help, input paths and permissions.';
+  for (const [width, height] of [[80, 24], [36, 11]]) {
+    const requests: unknown[] = [];
+    await using ui = await terminal(async (days, project, refresh, signal) => {
+      requests.push([days, project, refresh]);
+      switch (requests.length) {
+        case 1: throw new Error('EACCES: open /private-marker/history.jsonl');
+        case 3: throw 'private-marker';
+        case 4: throw new Error(`${safe} /private-marker`);
+        case 6: throw new Error(safe);
+      }
+      return getReport(days, project, refresh, signal);
+    });
+    ui.resize(width, height);
+    const check = (frame: string, days: number, message: string) => {
+      const text = frame.replace(/\s+/g, ' ');
+      expect(text).toContain(`Could not load ${days} days · All projects`);
+      expect(text).toContain(message);
+      expect(text).not.toContain('private-marker');
+      expect(text).toContain('r retry');
+      expect(text).toContain('q quit');
+    };
+    check(await ui.waitForFrame(text => text.includes('Could not load')), 30, fallback);
+    expect(await ui.frame('r')).toContain('audit');
+    expect(requests[1]).toEqual([30, null, true]);
+    const refresh = await ui.frame('r');
+    check(refresh, 30, fallback);
+    expect(refresh).toContain('Esc back');
+    expect(await ui.frame('ESCAPE')).toContain('audit');
+    check(await ui.frame('d', 'HOME', 'RETURN'), 7, fallback);
+    expect(requests[3]).toEqual([7, null, false]);
+    expect(await ui.frame('r')).toContain('7 days · All projects');
+    expect(requests[4]).toEqual([7, null, true]);
+    check(await ui.frame('r'), 7, safe);
+    ui.mockInput.pressKey('q');
+    await ui.closed;
+  }
 });
 
 test('refresh retains data and retries a failed period change with the same target', async () => {
