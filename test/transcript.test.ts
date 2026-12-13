@@ -1,4 +1,8 @@
 import { expect, test } from 'bun:test';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileSession } from '../src/files';
 import { parseTranscript } from '../src/transcript';
 import { projectKey, sourceKey } from '../src/identity';
 
@@ -38,6 +42,31 @@ test('Claude preserves branches, task outcomes, duplicate entries and metadata-o
   ]);
 });
 
+test('Claude processes tool results before independent user text without turning output into a request', async () => {
+  const session = await parseTranscript('claude', [
+    claude('a', null, 'user', 'Fix this bug'),
+    claude('b', 'a', 'assistant', [read]),
+    claude('c', 'b', 'user', [
+      { type: 'text', text: 'Review the changes' },
+      { ...reply, text: 'Write documentation', content: [{ type: 'text', text: 'Fix a bug' }] },
+    ]),
+    claude('d', 'c', 'user', [{ ...reply, text: 'Add a feature' }]),
+  ], 'fallback', false);
+  expect(session?.tasks.map(task => [task.kind, task.loadCount])).toEqual([['bug', 1], ['review', 0]]);
+});
+
+test('excluded messages preserve Pi ancestry but cannot change Codex ownership or metadata', async () => {
+  const session = await parseTranscript('codex', [
+    header,
+    { type: 'response_item', excludeFromContext: true, payload: { role: 'assistant', model: 'hf:excluded' } },
+    { type: 'message', id: 'skip', parentId: null, timestamp: at, excludeFromContext: true,
+      isSidechain: true, agentId: 'side', message: { role: 'assistant', provider: 'sakana' } },
+    { type: 'message', id: 'keep', parentId: 'skip', timestamp: at, message: { role: 'user', content: 'Fix this bug' } },
+  ], 'fallback', false);
+  expect(session).toMatchObject({ id: 'same', incomplete: false, subagent: false, tasks: [{ kind: 'bug' }] });
+  expect(session?.agent).toBeUndefined();
+});
+
 test('Codex rollouts require a successful complete read, not shell mentions or user commands', async () => {
   const item = (payload: object) => ({ type: 'response_item', timestamp: at, payload });
   const start = { type: 'session_meta', payload: { id: 'turn', cwd: '/sample/repo', model_provider: 'sakana' }, timestamp: at };
@@ -74,6 +103,57 @@ test('Gemini inline tools preserve successful results only; missing projects sta
   expect(session?.project).toBe('?');
   expect(session?.loads).toEqual([{ at, name: 'audit', via: 'unknown', source: '?' }]);
   expect(session?.tasks[0].metrics).toMatchObject({ tokens: 42, toolCalls: 2 });
+});
+
+test('wrapped JSON discards ordinary messages through the fork, including every event in the boundary message', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'sikill-fork-'));
+  const file = join(dir, 'session.json');
+  const messages = [
+    { role: 'user', content: 'Review the changes', timestamp: at },
+    { id: 'old', role: 'assistant', timestamp: at, usage: { cost: 5 },
+      toolCalls: [{ ...read, result: secret, status: 'success' }] },
+    { id: 'new', role: 'user', content: 'Fix the bug', timestamp: at + 1 },
+    { type: 'skill_loaded', name: 'audit', path, content: secret, timestamp: at + 2 },
+  ];
+  try {
+    await writeFile(file, JSON.stringify({ ...header, forkedAt: 'old', messages }));
+    const session = await fileSession('pi', file, { nested: false, portable: true, aliases: new Map() });
+    expect(session).toMatchObject({ incomplete: false, cost: null, tasks: [{ kind: 'bug', loadCount: 1 }] });
+    expect(session?.loads).toEqual([{ at: at + 2, name: 'audit', source: sourceKey(path), via: 'unknown' }]);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('generated IDs cannot satisfy a missing fork or hide a native branch entry', async () => {
+  const user = { role: 'user', content: 'Review this', timestamp: at };
+  const branch = { type: 'message', id: 'n1', parentId: null, timestamp: at, message: { ...user, content: 'Fix this bug' } };
+  for (const forkedAt of ['n1', '@1', header.id]) {
+    const missing = await parseTranscript('pi', [{ ...header, forkedAt }, user, user], 'other', false);
+    expect(missing).toMatchObject({ incomplete: true, tasks: [], loads: [] });
+  }
+  const mixed = await parseTranscript('pi', [{ ...header, forkedAt: 'old' }, user, { ...user, id: 'old' }, branch], 'other', false);
+  expect(mixed).toMatchObject({ incomplete: false, tasks: [{ kind: 'bug' }] });
+});
+
+test('Pi uses seconds and numeric strings consistently for branches, prompts and results', async () => {
+  const seconds = at / 1000;
+  const session = await parseTranscript('pi', [
+    { ...header, timestamp: seconds },
+    { type: 'message', id: 'p', parentId: null, timestamp: String(seconds), message: {
+      role: 'user', content: `<skill name="audit" location="${path}">${secret}</skill> Review this` } },
+    { type: 'message', id: 'a', parentId: 'p', timestamp: seconds + 1, message: {
+      role: 'assistant', content: [{ type: 'toolCall', id: 'r', name: 'read', arguments: { path } }] } },
+    { type: 'message', id: 'r', parentId: 'a', message: {
+      role: 'toolResult', timestamp: seconds + 2, toolCallId: 'r', toolName: 'read', content: secret, isError: false } },
+  ], 'other', false);
+  expect(session).toMatchObject({ incomplete: false, durationMs: 2000, tasks: [{ at, metrics: { durationMs: 2000 } }] });
+  expect(session?.loads.map(load => load.at)).toEqual([at, at + 2000]);
+});
+
+test('imported skill events reject omission markers even without error flags', async () => {
+  const skill = (content: string) => ({ type: 'skill_loaded', name: 'audit', path, content, timestamp: at });
+  const omitted = ['Error: unavailable', '[output truncated]', '[copilot:elided]', '[content omitted]', '[truncated]'];
+  const session = await parseTranscript('pi', [header, ...omitted.map(skill), skill(secret)], 'other', false);
+  expect(session?.loads).toEqual([{ at, name: 'audit', source: sourceKey(path), via: 'unknown' }]);
 });
 
 test('Pi skill expansion retains ancestry and ignores copied history', async () => {

@@ -59,6 +59,7 @@ export function testSummary(output: string): boolean | undefined {
       continue;
     }
     // Jest, Vitest, pytest and cargo summaries (not individual test names).
+    if (/^\s*Test (?:Suites:|Files:?)\s+\d+ /i.test(line) && /\b[1-9]\d* failed\b/i.test(line)) return true;
     if (!/^\s*(?:Tests(?::|\s)\s*\d+ |(?:=+\s*)?\d+ (?:passed|failed|errors?|skipped)\b.*\bin \d|test result: (?:ok|FAILED)\.)/i.test(line)) continue;
     if (/\b[1-9]\d* (?:failed|errors?)\b/i.test(line)) return true;
     noFailures = true;

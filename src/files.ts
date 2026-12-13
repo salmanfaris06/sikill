@@ -1,29 +1,31 @@
 import { Database } from 'bun:sqlite';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { Readable } from 'node:stream';
-import { gunzipSync } from 'node:zlib';
+import { createGunzip, createZstdDecompress } from 'node:zlib';
 import { digest } from './identity';
 import { parseSession } from './parse';
 import { object } from './records';
 import { parseTranscript } from './transcript';
 
 async function* lines(file: string, signal?: AbortSignal) {
-  let stream: Readable;
-  if (/\.(?:zst|zstd|gz)$/i.test(file)) {
-    const bytes = await Bun.file(file).bytes();
-    signal?.throwIfAborted();
-    let decoded;
-    try { decoded = /\.gz$/i.test(file) ? gunzipSync(bytes) : Bun.zstdDecompressSync(bytes); }
-    catch { throw new SyntaxError('Invalid compressed transcript.'); }
-    stream = Readable.from([decoded]);
-  } else stream = createReadStream(file, { encoding: 'utf8', signal });
+  const decoder = /\.gz$/i.test(file) ? createGunzip()
+    : /\.zstd?$/i.test(file) ? createZstdDecompress() : undefined;
+  const input = createReadStream(file, { signal });
+  if (decoder) input.on('error', error => decoder.destroy(error));
+  const stream = decoder ? input.pipe(decoder) : input;
   try {
     for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
       signal?.throwIfAborted();
       if (line.trim()) yield line;
     }
-  } finally { stream.destroy(); }
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (!decoder || error === input.errored) throw error;
+    throw new SyntaxError('Invalid compressed transcript.');
+  } finally {
+    decoder?.destroy();
+    input.destroy();
+  }
 }
 
 async function* records(file: string, signal?: AbortSignal) {
@@ -69,12 +71,19 @@ export async function usageAvailable(file: string, signal?: AbortSignal) {
   return false;
 }
 
-export async function fileSession(agent: string, file: string, nested: boolean, signal?: AbortSignal, portable = false,
-  journal?: string, rejectHeader?: (reason: string) => void) {
-  if (!portable && agent === 'omp' && /\.jsonl$/i.test(file)) return parseSession(lines(file, signal), nested, rejectHeader);
+export async function fileSession(agent: string, file: string, options: {
+  nested: boolean;
+  signal?: AbortSignal;
+  portable: boolean;
+  journal?: string;
+  rejectHeader?: (reason: string) => void;
+  aliases: ReadonlyMap<string, string>;
+}) {
+  const { nested, signal, portable, journal, rejectHeader, aliases } = options;
+  if (!portable && agent === 'omp' && /\.jsonl$/i.test(file)) return parseSession(lines(file, signal), nested, rejectHeader, aliases);
   async function* transcript() {
     yield* records(file, signal);
     if (journal) yield* records(journal, signal);
   }
-  return parseTranscript(agent, transcript(), digest(file).slice(0, 24), nested, signal);
+  return parseTranscript(agent, transcript(), digest(file).slice(0, 24), nested, signal, aliases);
 }

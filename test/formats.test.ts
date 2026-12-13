@@ -117,12 +117,25 @@ test('DSH ignores catalogs and deduplicates tool calls mirrored in assistant mes
   const session = await parse('dsh', user('user', '/audit'), user('skill-catalog', body),
     user('skill-invocation', `<skill_content name="audit"><skill_instructions>${body}</skill_instructions></skill_content>`),
     user('skill-invocation', '<skill_content name="audit"><skill_instructions>partial'),
-    { type: 'assistant/message', time: at, data: { message: { role: 'assistant', content: [{ type: 'tool-call', id: 'a', ...tool }] } } },
+    { type: 'assistant/message', time: at, data: {
+      usage: { total_tokens: 32, cost: 0.125 },
+      message: { role: 'assistant', source: { model: 'm' }, content: [{ type: 'tool-call', id: 'a', ...tool }] },
+    } },
     { type: 'tool/call', time: at, data: { callId: 'a', ...tool } },
     { type: 'tool/result', time: at, data: { message: { role: 'tool', toolCallId: 'a', content: [{ type: 'text', text: body }] } } },
   );
   expect(session?.loads).toEqual([{ name: 'audit', source: '?', via: 'unknown', at }, read]);
-  expect(session?.tasks[0]?.metrics?.toolCalls).toBe(1);
+  expect(session?.tasks[0]).toMatchObject({ model: 'm', metrics: { tokens: 32, cost: 0.125, toolCalls: 1 } });
+});
+
+test('DSH standalone tools retain the usage and model of the actual reply', async () => {
+  const session = await parse('dsh', prompt,
+    { type: 'assistant/message', time: at, data: { source: { model: 'm' }, usage: { total_tokens: 10, cost: 0.5 } } },
+    { type: 'tool/call', time: at, data: { callId: 'a', name: 'read', arguments: { path } } },
+    { type: 'tool/result', time: at, data: { toolCallId: 'a', content: body } },
+  );
+  expect(session?.loads).toEqual([read]);
+  expect(session?.tasks[0]).toMatchObject({ model: 'm', metrics: { tokens: 10, cost: 0.5, toolCalls: 1 } });
 });
 
 test('Muse unwraps retained frames without mixing child task streams into the parent', async () => {
@@ -137,6 +150,11 @@ test('Muse unwraps retained frames without mixing child task streams into the pa
     payload: { record: { workspace_root: '/work' } },
   };
   const start = run({ kind: 'started', prompt: prompt.content });
+  const damaged = await parse('muse', metadata, start, { children: [
+    { record_json: JSON.stringify(run(calls)) }, { record_json: '{' }, { record_json: JSON.stringify(run(done)) },
+  ] });
+  expect(damaged?.incomplete).toBe(true);
+  expect(damaged?.loads).toEqual([read]);
   const task = (model: string, usage?: RecordData) => parse('muse', metadata, start,
     run({ kind: 'model_completed', model: 'm', usage: { total_tokens: 40, cost: 0.25 } }),
     { children: [run(calls, 'task'), run(done, 'task'), run(calls), run(done)].map(frame => ({ record_json: JSON.stringify(frame) })) },

@@ -1,14 +1,9 @@
 import type { Combination, Comparison, Days, Evidence, Indicator, Installation, Report, Row, Skill, Snapshot, Task } from './model';
-import { activity } from './activity';
-import { emptySummary, explore, finishImpact, recordImpact, recordOutcomes } from './impact';
+import { activity, dateKey } from './activity';
+import { emptySummary, exactSampleGap, explore, finishImpact, recordImpact, recordOutcomes } from './impact';
 
 const indicators: Indicator[] = ['testCommand', 'tests', 'lint', 'typecheck', 'build', 'correction'];
 const identity = (skill: Skill) => `${skill.name}:${skill.source}`;
-
-function dateKey(time: number): string {
-  const date = new Date(time);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
 
 function newRow(name: string): Row {
   return {
@@ -68,7 +63,7 @@ function compare(row: Installation, group: Group, baseline: Group | undefined, m
       match, companions, controlSkills, agent: group.agent,
       project: group.project, model: group.model, kind: group.kind, indicator,
       withSkill: a, baseline: b, delta: denominator ? 100 * difference / denominator : null,
-      review: match === 'exact' && a.known >= 10 && b.known >= 10 && 5 * difference >= denominator,
+      review: exactSampleGap(match, a, b) === 0 && 5 * difference >= denominator,
     };
     row.comparisons.push(result);
     if (combination && result.delta !== null) {
@@ -200,7 +195,7 @@ export function buildReport(snapshot: Snapshot, days: Days, project: string | nu
       }
       row.loads++;
       row.via[load.via]++;
-      const date = dateKey(load.at);
+      const date = dateKey(new Date(load.at));
       if (!dates.has(date)) {
         row.daily[date] = (row.daily[date] ?? 0) + 1;
         dates.add(date);

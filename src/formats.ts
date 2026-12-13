@@ -1,8 +1,4 @@
-import { failed, object, partial, type RecordData } from './records';
-
-function* items(value: unknown) {
-  if (Array.isArray(value)) for (const item of value) yield object(item);
-}
+import { failed, items, object, omittedInstructions, partial, type RecordData } from './records';
 
 function call(id: unknown, name: unknown, input: unknown, timestamp: unknown, model?: unknown) {
   return { role: 'assistant', timestamp, model, tool_calls: [{ id, function: { name, arguments: input } }] };
@@ -19,7 +15,7 @@ function skill(data: RecordData, timestamp: unknown, id?: unknown) {
   return {
     type: 'skill_loaded', id, timestamp, name: data.name, path: data.path || undefined,
     content: data.content, isError: failed(data) || partial(data) || typeof data.content !== 'string'
-      || /^\s*(?:Error:|\[(?:copilot:elided|output truncated|content omitted|truncated)\b)/i.test(data.content),
+      || omittedInstructions(data.content),
   };
 }
 
@@ -107,6 +103,13 @@ function* acp(row: RecordData) {
     || file.offset != null || file.limit != null);
 }
 
+// Only adapters can mark a tool event as separate from the model generation.
+export const standaloneToolCall = Symbol('Standalone tool call');
+
+function dshCall(id: string, tool: RecordData, timestamp: unknown) {
+  return { role: standaloneToolCall, id: `dsh:${id}`, call_id: id, name: tool.name, args: tool.arguments, timestamp };
+}
+
 function* dsh(row: RecordData) {
   const data = object(row.data);
   const message = object(data.message ?? data);
@@ -127,12 +130,12 @@ function* dsh(row: RecordData) {
       yield { role: 'assistant', model: source.model, usage: data.usage, timestamp };
       for (const block of items(message.content)) {
         if (block.type === 'tool-call' && typeof block.id === 'string') {
-          yield { ...call(block.id, block.name, block.arguments, timestamp, source.model), id: `dsh:${block.id}` };
+          yield dshCall(block.id, block, timestamp);
         }
       }
       return;
     case 'tool/call':
-      if (typeof data.callId === 'string') yield { ...call(data.callId, data.name, data.arguments, timestamp), id: `dsh:${data.callId}` };
+      if (typeof data.callId === 'string') yield dshCall(data.callId, data, timestamp);
       return;
     case 'tool/result':
       yield result(message.toolCallId, message.content, timestamp, message, failed(data) || failed(object(data.meta)));
@@ -140,9 +143,6 @@ function* dsh(row: RecordData) {
     default: yield row;
   }
 }
-
-// Only the adapter can supply this role. A string in a transcript cannot impersonate it.
-export const museToolCall = Symbol('Muse tool call');
 
 function* muse(row: RecordData) {
   const stream = object(row.stream);
@@ -157,7 +157,7 @@ function* muse(row: RecordData) {
     else if (event.kind === 'model_completed') yield { role: 'assistant', model: event.model, usage: event.usage, timestamp };
     else if (event.kind === 'assistant_tool_calls_committed') {
       for (const tool of items(event.tool_calls)) {
-        yield { role: museToolCall, call_id: tool.call_id, name: tool.name, args: tool.args, timestamp };
+        yield { role: standaloneToolCall, call_id: tool.call_id, name: tool.name, args: tool.args, timestamp };
       }
     } else if (event.kind === 'tool_result_batch_committed' || event.kind === 'tool_results_committed') {
       for (const item of items(event.results)) yield museResult(item, timestamp, failed(event));
@@ -290,7 +290,7 @@ function amp(row: RecordData) {
   return { ...row, content, timestamp, model: row.model ?? usage.model };
 }
 
-export function* expandRecord(agent: string, row: RecordData): Generator<RecordData> {
+export function* expandRecord(agent: string, row: RecordData): Generator<RecordData | null> {
   switch (agent) {
     case 'copilot': yield copilot(row); return;
     case 'mcode': {
@@ -319,7 +319,11 @@ export function* expandRecord(agent: string, row: RecordData): Generator<RecordD
         if (typeof child.record_json !== 'string') continue;
         let record: unknown;
         try { record = JSON.parse(child.record_json); }
-        catch (error) { if (error instanceof SyntaxError) continue; throw error; }
+        catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+          yield null;
+          continue;
+        }
         yield* muse(object(record));
       }
       return;

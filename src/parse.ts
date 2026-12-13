@@ -1,13 +1,7 @@
 import { projectKey, sourceKey, skillName } from './identity';
 import type { Load, Session, Task, TaskMetrics } from './model';
 import { checkKind, feedback, taskKind, testSummary, type Check } from './signals';
-
-type Fields = Record<string, unknown>;
-const empty: Fields = {};
-
-function fields(value: unknown): Fields {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Fields : empty;
-}
+import { object as fields, omittedInstructions, partial, type RecordData as Fields } from './records';
 
 function text(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -65,14 +59,14 @@ function truncated(details: Fields): boolean {
     || Boolean(fields(details.meta).truncation) || Boolean(details.summary);
 }
 
-function readSkill(request: Target, msg: Fields): Omit<Load, 'at'> | null {
+function readSkill(request: Target, msg: Fields, aliases?: ReadonlyMap<string, string>): Omit<Load, 'at'> | null {
   const details = fields(msg.details);
   if (request.partial || msg.prunedAt != null || msg.collapsedStub || truncated(details)
     || details.isDirectory || details.displayReadTargets || msg.isError !== false) return null;
   const body = text(msg.content).trim();
   const badge = /^\[Skill file: ([^\r\n]+)\](?:\r?\n|$)/i.exec(body);
   const instructions = badge ? body.slice(badge[0].length).trim() : body;
-  if (!instructions || /^\[(?:pruned|output (?:pruned|removed|truncated)|content (?:removed|omitted)|some lines truncated|\d+ more lines in )/im.test(instructions)) return null;
+  if (!instructions || omittedInstructions(instructions)) return null;
 
   let { name, source: key } = request;
   const metaSource = fields(details.meta).source;
@@ -88,7 +82,7 @@ function readSkill(request: Target, msg: Fields): Omit<Load, 'at'> | null {
     if (!resolved || resolved.partial) return null;
     if (resolved.uri && request.uri && resolved.name !== request.name) return null;
     if (resolved.source !== '?') {
-      if (key !== '?' && key !== resolved.source) return null;
+      if (key !== '?' && (aliases?.get(key) ?? key) !== (aliases?.get(resolved.source) ?? resolved.source)) return null;
       key = resolved.source;
     }
     if (resolved.uri || !name) name = resolved.name;
@@ -108,8 +102,9 @@ function prompt(entry: Fields, subagent: boolean): Omit<Load, 'at'> | null {
   const details = fields(entry.details);
   const name = skillName(details.name);
   const path = details.path;
-  if (!name || typeof path !== 'string' || !path.trim() || details.lineCount === 0) return null;
+  if (!name || typeof path !== 'string' || !path.trim() || details.lineCount === 0 || partial(entry) || truncated(details)) return null;
   const body = text(entry.content).trim();
+  if (omittedInstructions(body)) return null;
   const rich = Array.isArray(details.bodyRichText) && details.bodyRichText.some(part => typeof part === 'string' && part.trim());
   if ((!body && !rich) || /^\/skill:\S+(?:\s|$)/.test(body) || body === `Skill: ${path}`) return null;
   const via = entry.attribution === 'user' ? 'command' : subagent && entry.display === false ? 'autoload' : 'unknown';
@@ -169,7 +164,8 @@ function descendsFrom(step: Step, ancestor: Step): boolean {
   return false;
 }
 
-export async function parseSession(lines: AsyncIterable<string | Fields>, nested: boolean, rejectHeader?: (reason: string) => void): Promise<Session | null> {
+export async function parseSession(lines: AsyncIterable<string | Fields>, nested: boolean,
+  rejectHeader?: (reason: string) => void, aliases?: ReadonlyMap<string, string>): Promise<Session | null> {
   let session: Session | null = null;
   let start: number | null = null;
   let copiedThrough: string | null = null;
@@ -261,6 +257,7 @@ export async function parseSession(lines: AsyncIterable<string | Fields>, nested
     if (id) entries.set(id, step);
 
     let load: Omit<Load, 'at'> | null = null;
+    let lateLoad = false;
     let request: string | null = null;
     if (isPrompt) {
       load = prompt(entry, session.subagent);
@@ -319,13 +316,12 @@ export async function parseSession(lines: AsyncIterable<string | Fields>, nested
       if (call.tool === 'activity') continue;
       if (call.tool !== 'bash') {
         if (msg.isError === true || fields(msg.details).isDirectory) continue;
-        load = readSkill(call.target, msg);
+        load = readSkill(call.target, msg, aliases);
         if (load && call.tool === 'skill') load.via = 'unknown';
         if (!load) damaged = true;
         else if (call.task !== task) {
           damaged = true;
-          if (at !== null) session.loads.push({ ...load, at });
-          continue;
+          lateLoad = true;
         }
       } else if (task === call.task && taskSkills.size === call.skillCount) {
         finishCheck(task, call.check, call.retry, msg);
@@ -350,7 +346,8 @@ export async function parseSession(lines: AsyncIterable<string | Fields>, nested
       }
     }
     if (load && at !== null) {
-      if (task) {
+      load.source = aliases?.get(load.source) ?? load.source;
+      if (task && !lateLoad) {
         task.firstLoad ??= session.loads.length;
         task.loadCount++;
         const key = `${load.name}:${load.source}`;

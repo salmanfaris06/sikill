@@ -351,7 +351,7 @@ sikill [--agent ID ...] [--sessions DIR] [--skills DIR ...] [--db FILE]
 | `--agents` | Show agent IDs and local evidence across all history, including subagents. Add `--json` for a machine-readable list. |
 | `--sessions DIR` | Replace automatic discovery. Read OMP JSONL by default, or choose a single `--agent ID` for a [transcript import](#local-agents-and-imports). |
 | `--skills DIR` | Replace the default inventory with a directory containing `*/SKILL.md`. Repeat for multiple directories. |
-| `--db FILE` | Choose a SQLite cache file. Defaults to `~/.sikill/stats.sqlite`. |
+| `--db FILE` | Choose a new file or an existing Sikill cache. Other databases are rejected. Defaults to `~/.sikill/stats.sqlite`. |
 | `--json` | Print a 30-day report for all projects, including scan-wide `diagnostics`, and exit. |
 | `--inspect` | Show relative warning locations in the interactive dashboard only. |
 | `--no-motion` | Start without animations. |
@@ -385,7 +385,7 @@ The [source registry](src/agents.ts) lists platform paths and overrides. On Wind
 
 | Setting | Effect |
 | --- | --- |
-| `PI_CODING_AGENT_DIR` | Changes the OMP root. Sikill reads `sessions/` below it. |
+| `PI_CODING_AGENT_DIR` | Changes the OMP root for `sessions/`, `skills/` and `managed-skills/`. A leading `~/` uses your home directory. |
 | `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME` | Override the corresponding client's default history root. |
 | `TOKSCALE_CONFIG_DIR`, `TOKSCALE_HEADLESS_DIR` | Point to existing local caches or headless captures. Tokscale does not need to be installed. |
 | `TOKSCALE_EXTRA_DIRS` | Adds comma-separated `id:path` directories using each client's filename rules. Use `--sessions` instead to replace discovery. |

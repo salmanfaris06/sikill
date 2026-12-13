@@ -86,6 +86,21 @@ test('separate multi-skill tasks from single-skill tasks and skip ambiguous task
   expect(row.sources[0].comparisons.find(c => c.companions.length)?.withSkill.refs).toEqual(['mix']);
 });
 
+test('unknown outcomes cannot supply the tenth measurement on either side of an exact match', () => {
+  for (const missingWithSkill of [true, false]) {
+    const data = snapshot();
+    for (let i = 0; i < 10; i++) {
+      const withSkill = session(`with-${i}`, [load], true);
+      const baseline = session(`base-${i}`, []);
+      if (i === 9) (missingWithSkill ? withSkill : baseline).tasks[0].outcomes = {};
+      data.sessions.push(withSkill, baseline);
+    }
+    const row = buildReport(data, 30, null, now).main[0];
+    expect(row.sources[0].comparisons[0]).toMatchObject({ match: 'exact', delta: 100, review: false });
+    expect(row.impact?.recommendation).toBe('insufficient');
+  }
+});
+
 test('apply inclusive thresholds of 10 tasks per group and 20 percentage points', () => {
   const data = snapshot();
   for (let i = 0; i < 10; i++) {
@@ -226,6 +241,7 @@ test('only routine skill differences qualify for similar comparisons', () => {
   for (let i = 0; i < 30; i++) data.sessions.push({ ...session(`routine-${i}`, [load]), project: 'other' });
   const b = buildReport(data, 30, null, now).main.find(r => r.name === helper.name)!;
   expect(b.review).toBe(false);
+  expect(b.impact?.recommendation).toBe('insufficient');
   expect(b.sources[0].comparisons).toHaveLength(1);
   expect(b.sources[0].comparisons[0]).toMatchObject({ match: 'similar', delta: 100, controlSkills: [], review: false });
 });

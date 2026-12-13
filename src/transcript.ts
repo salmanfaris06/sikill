@@ -1,8 +1,8 @@
 import { digest, projectKey, skillName } from './identity';
 import type { Session } from './model';
 import { parseSession } from './parse';
-import { expandRecord, museToolCall } from './formats';
-import { failed, object, partial, type RecordData } from './records';
+import { expandRecord, standaloneToolCall } from './formats';
+import { failed, object, omittedInstructions, partial, type RecordData } from './records';
 
 const empty: RecordData = {};
 
@@ -12,11 +12,12 @@ function args(value: unknown) {
   catch (error) { if (error instanceof SyntaxError) return empty; throw error; }
 }
 
-function content(value: unknown): string {
+function content(value: unknown, toolOutput = false): string {
   if (typeof value === 'string') return value;
   if (!Array.isArray(value)) return '';
   return value.map(part => {
     const block = object(part);
+    if (!toolOutput) return block.type !== 'tool_result' && typeof block.text === 'string' ? block.text : '';
     const response = object(object(block.functionResponse).response);
     const text = block.text ?? response.output ?? response.content;
     return typeof text === 'string' ? text : '';
@@ -26,6 +27,11 @@ function content(value: unknown): string {
 function time(value: unknown) {
   if (typeof value === 'string' && /^\d{10,13}$/.test(value)) value = Number(value);
   return typeof value === 'number' && value >= 1e9 && value < 1e11 ? value * 1000 : value;
+}
+
+// Reserve a single leading @ for generated IDs without changing ordinary Pi IDs.
+function sourceId(id: unknown) {
+  return typeof id === 'string' && id.startsWith('@') ? `@${id}` : id;
 }
 
 function safeId(id: unknown, fallback: string) {
@@ -130,7 +136,8 @@ async function* kimiCalls(records: Records, signal?: AbortSignal) {
 
 // Native adapters emit only structured messages. The same branch, result and task rules as OMP
 // then apply, without serializing messages or retaining the transcript in the cache.
-export async function parseTranscript(agent: string, records: Records, fallbackId: string, nested: boolean, signal?: AbortSignal): Promise<Session | null> {
+export async function parseTranscript(agent: string, records: Records, fallbackId: string, nested: boolean,
+  signal?: AbortSignal, aliases?: ReadonlyMap<string, string>): Promise<Session | null> {
   let sessionId: unknown, cwd: unknown, model: unknown, start: unknown;
   let recognized = false, damaged = false, free = false, sakana = false, synthetic = false, openclaw = false;
   let seq = 0;
@@ -139,7 +146,7 @@ export async function parseTranscript(agent: string, records: Records, fallbackI
   const seen = new Set<string>();
   const branches = new Map<string, string | null>();
   function entry(data: RecordData, timestamp: unknown) {
-    const id = `n${++seq}`;
+    const id = `@${++seq}`;
     const event = { id, parentId: tip, timestamp, ...data };
     tip = event.id;
     return event;
@@ -154,7 +161,7 @@ export async function parseTranscript(agent: string, records: Records, fallbackI
     const name = pending.get(id);
     if (!name) return;
     // Only parseSession can consume the call: a sibling branch may return the same ID first.
-    let body = content(output);
+    let body = content(output, true);
     const structured = raw.type === 'function_call_output' && body.startsWith('{') ? args(body) : empty;
     const code = raw.exitCode ?? raw.exit_code ?? object(raw.details).exitCode ?? object(structured.metadata).exit_code;
     if (typeof structured.output === 'string' && typeof code === 'number') body = structured.output;
@@ -179,11 +186,13 @@ export async function parseTranscript(agent: string, records: Records, fallbackI
   }
   async function* entries() {
     let started = false;
+    let forkedAt: string | undefined;
     for await (const value of agent === 'kimi' ? kimiCalls(records, signal) : records) {
       signal?.throwIfAborted();
       if (value === null) { damaged = true; continue; }
       const original = object(value);
-      if (agent === 'codebuff' || agent === 'freebuff') {
+      const boundary = forkedAt !== undefined && (original.id === forkedAt || original.uuid === forkedAt);
+      if (!original.excludeFromContext && (agent === 'codebuff' || agent === 'freebuff')) {
         const state = object(object(object(original.metadata).runState).sessionState);
         const type = object(state.mainAgentState).agentType;
         if (typeof type === 'string' && type.split('-').includes('free')) free = true;
@@ -191,34 +200,38 @@ export async function parseTranscript(agent: string, records: Records, fallbackI
       if (typeof original.uuid === 'string' && original.parentUuid !== undefined) {
         if (branches.has(original.uuid)) continue;
         const parent = original.parentUuid;
-        tip = typeof parent === 'string' ? (branches.has(parent) ? branches.get(parent)! : 'missing') : null;
-        if (tip === 'missing') damaged = true;
+        tip = typeof parent === 'string' ? (branches.has(parent) ? branches.get(parent)! : '@missing') : null;
+        if (tip === '@missing') damaged = true;
       }
       const rows = original.excludeFromContext ? [original] : expandRecord(agent, original);
       for (const row of rows) {
+        if (row === null) { damaged = true; continue; }
         if (row.type === 'title') continue;
         const meta = row.type === 'session_meta' ? object(row.payload) : row;
         const header = row.type === 'session_meta' || row.type === 'session' || row.type === 'init' || row.type === 'session_start';
         const payload = row.type === 'response_item' || row.type === 'turn_context' ? object(row.payload) : row;
         const msg = typeof payload.message === 'object' && payload.message ? object(payload.message) : payload;
         const at = time(row.timestamp ?? msg.timestamp ?? row.ts ?? row.createdAt ?? object(row.time).created ?? object(msg.time).created);
-        sessionId ??= meta.sessionId ?? meta.session_id ?? meta.sessionID ?? (header ? meta.id : undefined);
-        cwd ??= meta.cwd ?? payload.cwd ?? object(msg.path).cwd ?? object(msg.path).root ?? meta.workspace_root;
-        if (row.isSidechain || meta.forkTrigger === 'task' || object(meta.source).subagent) nested = true;
-        if (typeof row.agentId === 'string' && row.isSidechain) sessionId = row.agentId;
-        if (header || row.type === 'turn_context' || row.type === 'model_change') model = payload.model ?? meta.model ?? model;
-        const rawProvider = meta.model_provider ?? msg.providerID ?? msg.provider ?? meta.provider_key;
-        const provider = typeof rawProvider === 'string' ? rawProvider.trim().toLowerCase() : '';
-        if (provider === 'sakana') sakana = true;
-        if (meta.originator === 'openclaw') openclaw = true;
-        if (['synthetic', 'glhf', 'octofriend'].includes(provider) || (typeof msg.model === 'string' && msg.model.startsWith('hf:'))) synthetic = true;
+        if (header || !row.excludeFromContext) {
+          sessionId ??= meta.sessionId ?? meta.session_id ?? meta.sessionID ?? (header ? meta.id : undefined);
+          cwd ??= meta.cwd ?? payload.cwd ?? object(msg.path).cwd ?? object(msg.path).root ?? meta.workspace_root;
+          if (row.isSidechain || meta.forkTrigger === 'task' || object(meta.source).subagent) nested = true;
+          if (typeof row.agentId === 'string' && row.isSidechain) sessionId = row.agentId;
+          if (header || row.type === 'turn_context' || row.type === 'model_change') model = payload.model ?? meta.model ?? model;
+          const rawProvider = meta.model_provider ?? msg.providerID ?? msg.provider ?? meta.provider_key;
+          const provider = typeof rawProvider === 'string' ? rawProvider.trim().toLowerCase() : '';
+          if (provider === 'sakana') sakana = true;
+          if (meta.originator === 'openclaw') openclaw = true;
+          if (['synthetic', 'glhf', 'octofriend'].includes(provider) || (typeof msg.model === 'string' && msg.model.startsWith('hf:'))) synthetic = true;
+        }
         if (header) {
           // A second session cannot inherit pending calls, tasks or branch ancestry.
           if (started && recognized) { yield { type: 'session' }; return; }
           if (started) continue;
           start = time(meta.timestamp ?? meta.startTime ?? at);
           recognized = true;
-          yield { ...meta, type: 'session', id: safeId(sessionId, fallbackId), cwd: '?', timestamp: start };
+          if (typeof meta.forkedAt === 'string') forkedAt = meta.forkedAt;
+          yield { ...meta, type: 'session', id: safeId(sessionId, fallbackId), cwd: '?', timestamp: start, forkedAt: sourceId(meta.forkedAt) };
           started = true;
           continue;
         }
@@ -226,24 +239,19 @@ export async function parseTranscript(agent: string, records: Records, fallbackI
           yield { type: 'session', id: safeId(sessionId, fallbackId), cwd: '?', timestamp: at };
           started = true;
         }
-        if (row.role === museToolCall) {
-          if (typeof row.call_id !== 'string' || !row.call_id) continue;
-          recognized = true;
-          yield entry({ type: 'message', message: { role: 'toolCalls', content: [call(row, row.call_id)] } }, at);
-          continue;
-        }
         // Pi-family records already have a branch graph. Do not flatten forks or replay inherited entries.
         if ((row.parentId !== undefined && typeof row.id === 'string' && typeof row.type === 'string'
           && (row.type === 'message' && row.message || ['model_change', 'thinking_level_change', 'custom', 'compaction',
             'branch_summary', 'session_info', 'label'].includes(row.type))) || row.type === 'custom_message' || row.type === 'model_usage') {
-          if (agent === 'muse' && msg.role === 'toolCalls') continue;
+          if ((agent === 'muse' || agent === 'dsh') && msg.role === 'toolCalls') continue;
           recognized = true;
+          const branch = { ...row, id: sourceId(row.id), parentId: sourceId(row.parentId), timestamp: at };
           const prompt = msg.role === 'user' ? injected(content(msg.content)) : undefined;
-          if (prompt) yield { ...row, ...prompt };
+          if (prompt) yield { ...branch, ...prompt };
           else if (agent === 'commandcode' && msg.role === 'assistant') {
-            yield { ...row, message: { ...msg, model: row.model ?? msg.model ?? model, usage: usage(row) } };
-          } else yield row;
-          if (typeof row.id === 'string') tip = row.id;
+            yield { ...branch, message: { ...msg, model: row.model ?? msg.model ?? model, usage: usage(row) } };
+          } else yield branch;
+          if (typeof branch.id === 'string') tip = branch.id;
           continue;
         }
         if (row.excludeFromContext) continue;
@@ -252,8 +260,15 @@ export async function parseTranscript(agent: string, records: Records, fallbackI
           if (seen.has(key)) continue;
           seen.add(key);
         }
+        if (row.role === standaloneToolCall) {
+          if (typeof row.call_id !== 'string' || !row.call_id) continue;
+          recognized = true;
+          yield entry({ type: 'message', message: { role: 'toolCalls', content: [call(row, row.call_id)] } }, at);
+          continue;
+        }
         const kind = payload.type;
         if (kind === 'skill_loaded' && !failed(payload) && !partial(payload) && !payload.prunedAt
+          && !(typeof payload.content === 'string' && omittedInstructions(payload.content))
           && (payload.status == null || payload.status === 'completed' || payload.status === 'success') && skillName(payload.name)) {
           recognized = true;
           yield entry(skillPrompt(payload.name, payload.path, payload.content), at);
@@ -285,14 +300,12 @@ export async function parseTranscript(agent: string, records: Records, fallbackI
         recognized = true;
         const blocks = Array.isArray(msg.content) ? msg.content : [];
         if (role === 'user') {
-          let returned = false;
           for (const block of blocks) {
             if (block?.type !== 'tool_result') continue;
-            returned = true;
             const done = result(block.tool_use_id, block, block.content, at, block.is_error !== true);
             if (done) yield done;
           }
-          if (returned || msg.synthetic || msg.parentIrc) continue;
+          if (msg.synthetic || msg.parentIrc) continue;
           const body = content(msg.content).trim();
           if (!body) continue;
           if (row.isMeta) {
@@ -327,10 +340,16 @@ export async function parseTranscript(agent: string, records: Records, fallbackI
           if (done) yield done;
         }
       }
+      // One ordinary message can expand to several entries. End the copied prefix after all of them.
+      if (boundary) {
+        const id = sourceId(forkedAt);
+        if (tip !== id) yield entry({ type: 'custom', id }, undefined);
+        forkedAt = undefined;
+      }
       if (typeof original.uuid === 'string') branches.set(original.uuid, tip);
     }
   }
-  const session = await parseSession(entries(), nested);
+  const session = await parseSession(entries(), nested, undefined, aliases);
   if (!session || !recognized) return null;
   session.id = safeId(sessionId, fallbackId);
   session.project = typeof cwd === 'string' && /^(?:[a-z]:[\\/]|\/|\\\\)/i.test(cwd) && !/[\x00-\x1f]/.test(cwd) ? projectKey(cwd) : '?';

@@ -1,5 +1,7 @@
 import type { ActivityDay, ActivityProject, ActivitySession, Combination, Report, Row } from './model';
 import type { LocalFile } from './inspect';
+import { dateKey } from './activity';
+import { minimumMeasured } from './impact';
 import { cell, details, detailWriter, fitIdentifier, line, patternLine, source, tableLine, title, totals, wrap, type Entry, type Line, type Segment, type Unobserved } from './view';
 import { combinationEvidence, impactDetails, impactLine } from './impact-view';
 
@@ -80,7 +82,7 @@ export function emptyMessage(r: Report, view: View, filtered: boolean) {
   if (filtered && view === 'Impact') {
     return r.main.some(row => row.impact?.recommendation === 'retain')
       ? 'No differences reached the review threshold. Press f for all skills.'
-      : 'Not enough evidence. Each matched group needs at least 10 measured tasks.';
+      : `Not enough evidence. Each matched group needs at least ${minimumMeasured} measured tasks.`;
   }
   switch (view) {
     case 'Subagents': return 'No subagent skill loads. Press d to change the period.';
@@ -117,7 +119,7 @@ export function matches(item: Item, needle: string) {
 const pad = (number: number) => String(number).padStart(2, '0');
 function time(at: number) {
   const d = new Date(at);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${dateKey(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

@@ -3,7 +3,8 @@ import { Database } from 'bun:sqlite';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { agentSources, type AgentCatalog } from '../src/agents';
+import { gzipSync } from 'node:zlib';
+import { agentSources, ompRoot, type AgentCatalog } from '../src/agents';
 import { projectKey } from '../src/identity';
 import { buildReport } from '../src/report';
 import { scan } from '../src/scan';
@@ -32,6 +33,91 @@ async function fixture() {
     async [Symbol.asyncDispose]() { await rm(home, { recursive: true, force: true }); },
   };
 }
+
+test('CLI refuses a source database as the cache without changing its contents', async () => {
+  await using local = await fixture();
+  const file = join(local.home, 'history.db');
+  const db = new Database(file, { create: true });
+  try { db.run("CREATE TABLE messages (content TEXT); INSERT INTO messages VALUES ('private')"); }
+  finally { db.close(); }
+  const before = await Bun.file(file).bytes();
+  const result = Bun.spawnSync([process.execPath, 'src/cli.ts', '--json', '--agent', 'hermes',
+    '--sessions', local.home, '--skills', join(local.home, 'skills'), '--db', file]);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr.toString().trim()).toBe('Sikill: Use a new file or an existing Sikill cache for --db.');
+  expect(await Bun.file(file).bytes()).toEqual(before);
+});
+
+test('one shared database counts once for each selected owner regardless of row order', async () => {
+  await using local = await fixture();
+  const sessions = {
+    openclaw: { name: 'OpenClaw', sources: [{ dir: local.home, pattern: /^shared\.db$/ }] },
+    synthetic: { name: 'Synthetic', sources: [] },
+  };
+  const options = { sessions, database: local.database, roots: [] };
+  const db = new Database(join(local.home, 'shared.db'), { create: true });
+  try {
+    db.run('CREATE TABLE session_transcript_archives (session_id TEXT, encoding TEXT, archive_blob TEXT)');
+    for (const providers of [['openai', 'synthetic', 'openai'], ['synthetic', 'openai', 'openai']]) {
+      db.run('DELETE FROM session_transcript_archives');
+      for (const [i, provider] of providers.entries()) {
+        const [header, ...rest] = portable(at);
+        db.query('INSERT INTO session_transcript_archives VALUES (?,?,?)')
+          .run(String(i), 'json', jsonl([{ ...header, provider }, ...rest]));
+      }
+      const all = await scan(options);
+      expect(all.agents).toMatchObject([
+        { id: 'openclaw', sessions: 2, files: 1, loads: 2 },
+        { id: 'synthetic', sessions: 1, files: 1, loads: 1 },
+      ]);
+      const selected = await scan({ ...options, filter: new Set(['synthetic']) });
+      expect(selected.agents).toEqual([all.agents![1]]);
+    }
+  } finally { db.close(); }
+});
+
+test('OMP inventory shares the expanded root with session discovery', async () => {
+  await using local = await fixture();
+  const env = { PI_CODING_AGENT_DIR: ' ~/custom ' };
+  const catalog = agentSources(local.home, local.home, env, process.platform);
+  const root = ompRoot(local.home, local.home, env, process.platform);
+  await local.put('custom/sessions/sample.jsonl', jsonl([portable(at)[0]]));
+  for (const name of ['skills', 'managed-skills']) await local.put(`custom/${name}/${name}/SKILL.md`, 'Instructions');
+  const data = await scan({ sessions: { omp: catalog.omp }, database: local.database,
+    roots: ['skills', 'managed-skills'].map(dir => ({ dir: join(root, dir), project: null })) });
+  expect(data.sessions.map(session => session.id)).toEqual(['shared']);
+  expect(data.inventory.map(skill => skill.name)).toEqual(['managed-skills', 'skills']);
+});
+
+test('wrapped JSON drops only inherited deliveries through the original fork ID', async () => {
+  await using local = await fixture();
+  const [header, user, delivery] = portable(at);
+  await local.put('imports/child.json', JSON.stringify({
+    ...header, forkedAt: 'old', messages: [
+      { ...delivery, id: 'old', name: 'inherited' },
+      { ...user, id: 'new' },
+      { ...delivery, id: 'current' },
+    ],
+  }));
+  const sessions = { pi: { name: 'Pi', sources: [{ dir: join(local.home, 'imports'), pattern: /\.json$/ }] } };
+  const data = await scan({ sessions, explicit: true, database: local.database, roots: [] });
+  expect(data.sessions).toMatchObject([{ incomplete: false, loads: [{ name: 'audit' }], tasks: [{ loadCount: 1 }] }]);
+});
+
+test('compressed logs preserve records across chunks and isolate unreadable files', async () => {
+  await using local = await fixture();
+  const [header, user, delivery] = portable(at);
+  for (const ext of ['gz', 'zst', 'zstd']) {
+    const text = jsonl([{ ...header, id: ext }, { ...user, content: '文'.repeat(50000) }, delivery]);
+    await local.put(`imports/${ext}.jsonl.${ext}`, ext === 'gz' ? gzipSync(text) : Bun.zstdCompressSync(text));
+    await local.put(`imports/broken.jsonl.${ext}`, 'invalid');
+  }
+  const sessions = { codex: { name: 'Codex', sources: [{ dir: join(local.home, 'imports'), pattern: /\.jsonl\./ }] } };
+  const data = await scan({ sessions, database: local.database, roots: [] });
+  expect(data.agents).toMatchObject([{ sessions: 3, loads: 3, warnings: 3 }]);
+  expect(data.diagnostics).toMatchObject([{ code: 'invalid-compression', count: 3 }]);
+  for (const session of data.sessions) expect(session).toMatchObject({ incomplete: false, tasks: [{ loadCount: 1 }] });
+});
 
 test('OpenClaw counts each rejected archive once and reports only surviving loads', async () => {
   await using local = await fixture();
@@ -156,6 +242,7 @@ test('Codex origin and provider routing precede filtering and survive cache reus
   for (const [id, provider] of [['one', 'GLHF'], ['two', 'octofriend'], ['three', 'openai'], ['four', 'openai']]) {
     await local.put(`.codex/sessions/${id}.jsonl`, jsonl([
       { type: 'session_meta', payload: { id, originator: id === 'three' ? 'openclaw' : 'codex', model_provider: provider } },
+      { role: 'assistant', timestamp: at, model: 'hf:ignored', excludeFromContext: true },
       portable(at)[2],
     ]));
   }

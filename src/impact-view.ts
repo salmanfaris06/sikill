@@ -1,4 +1,5 @@
 import type { Comparison, Counts, Exploratory, Indicator, Installation, OutcomeSummary, Row, SkillImpact, TaskMetrics } from './model';
+import { closestComparison, minimumMeasured, recommendation, sampleGap } from './impact';
 import { amount, cell, clip, detailWriter, indicators, kinds, line, meter, points, skillList, source, type DetailWriter, type Line, type Tone } from './view';
 
 const actions = {
@@ -112,13 +113,16 @@ function comparison(c: Comparison | Exploratory, add: AddLine) {
   if (c.delta === null) add('Difference unknown. At least one group has no measurements.', 'muted');
   else {
     add(`Difference in adverse outcome rates: ${points.format(c.delta)} percentage points`);
-    if (c.withSkill.known < 10 || c.baseline.known < 10) add('Small sample: at least one group has fewer than 10 measured tasks.', 'warning');
+    if (sampleGap(c.withSkill, c.baseline)) add(`Small sample: at least one group has fewer than ${minimumMeasured} measured tasks.`, 'warning');
   }
 }
 
-function reviewEvidence(item: Installation, action: 'review' | 'improve', width: number, doc: DetailWriter) {
+function reviewEvidence(item: Installation, width: number, doc: DetailWriter) {
   const { add, stat } = doc;
-  function trigger(c: Comparison) {
+  const { action, evidence } = recommendation(item);
+  add(`${actionIcons[action]} ${actions[action]}`, actionTones[action]);
+  add(`Source: ${source(item)}`, 'highlight');
+  for (const c of evidence) {
     const difference = `${points.format(c.delta!)} percentage points`;
     if (width < 56) {
       add(`Exact · ${indicators[c.indicator]} · adverse`, 'warning');
@@ -132,22 +136,6 @@ function reviewEvidence(item: Installation, action: 'review' | 'improve', width:
       add(`${difference} · Project: ${c.project}`, 'highlight');
     }
   }
-  const { comparisons } = item;
-  add(`${actionIcons[action]} ${actions[action]}`, actionTones[action]);
-  add(`Source: ${source(item)}`, 'highlight');
-  if (action === 'review') return trigger(comparisons.find(c => c.review)!);
-
-  const first = new Map<Indicator, Comparison>();
-  for (const c of comparisons) {
-    if (!c.review) continue;
-    const prior = first.get(c.indicator);
-    if (!prior) first.set(c.indicator, c);
-    else if (prior.project !== c.project) {
-      trigger(prior);
-      trigger(c);
-      return;
-    }
-  }
 }
 
 function evidenceGap(data: SkillImpact, sources: Installation[], width: number, add: AddLine) {
@@ -159,18 +147,7 @@ function evidenceGap(data: SkillImpact, sources: Installation[], width: number, 
   }
   if (!data.eligible) return add('No measured tasks have all grouping details.');
 
-  let closest: { comparison: Comparison; installation: Installation } | undefined;
-  let missing = Infinity;
-  for (const item of sources) {
-    for (const c of item.comparisons) {
-      if (c.match !== 'exact') continue;
-      const gap = Math.max(0, 10 - c.withSkill.known) + Math.max(0, 10 - c.baseline.known);
-      if (gap < missing) {
-        closest = { comparison: c, installation: item };
-        missing = gap;
-      }
-    }
-  }
+  const closest = closestComparison(sources);
   if (!closest) return add('No exact comparison recorded. Companion skills must match.');
 
   const { indicator, project, kind, model, agent, withSkill, baseline, companions } = closest.comparison;
@@ -182,7 +159,7 @@ function evidenceGap(data: SkillImpact, sources: Installation[], width: number, 
   const fits = Bun.stringWidth(heading) <= width;
   const showProject = Bun.stringWidth(subject) <= width;
   add(fits ? heading : showProject ? subject : title, 'accent');
-  add(`${measured} Need 10 each.`);
+  add(`${measured} Need ${minimumMeasured} each.`);
   add(`Source: ${source(closest.installation)}`, 'highlight');
   if (!fits) add(showProject ? group : `${project} · ${group}`);
   add(`Companion skills: ${skillList(companions)}`);
@@ -198,13 +175,13 @@ export function impactDetails(row: Row, width: number): Line[] {
   }
   const lead = row.sources[0];
   if (data.recommendation === 'review' || data.recommendation === 'improve') {
-    reviewEvidence(lead, data.recommendation, width, doc);
+    reviewEvidence(lead, width, doc);
   } else if (data.recommendation === 'insufficient') {
     evidenceGap(data, row.sources, width, add);
   } else {
     add(`${actionIcons.retain} ${actions.retain}`, actionTones.retain);
     add(`Source: ${source(lead)}`, 'highlight');
-    add('At least one exact comparison has 10 or more measured tasks in each group. None triggered a review.');
+    add(`At least one exact comparison has ${minimumMeasured} or more measured tasks in each group. None triggered a review.`);
   }
   if (Bun.stringWidth(row.name) + '◇ Details · '.length > width) add(row.name, 'accent');
   section('Sources', 'Observed/tasks · Action');
@@ -221,7 +198,7 @@ export function impactDetails(row: Row, width: number): Line[] {
   metrics(data, doc);
   section('Exact and similar matches');
   add('Agent, project, model and task type match. Difference = rate with skill minus rate without skill. This does not prove causation.', 'muted');
-  add('Exact: companion installations match. Review requires ≥10 measured tasks per group and a difference of ≥20 percentage points.', 'muted');
+  add(`Exact: companion installations match. Review requires ≥${minimumMeasured} measured tasks per group and a difference of ≥20 percentage points.`, 'muted');
   add('Similar: routine installations may differ. These comparisons do not affect the recommendation.', 'muted');
   if (!row.sources.some(s => s.comparisons.length)) add('No comparable task groups yet.');
   for (const item of row.sources) {

@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { databaseSessions } from '../src/databases';
-import { projectKey } from '../src/identity';
+import { projectKey, sourceKey } from '../src/identity';
 
 const now = Date.UTC(2026, 2, 4);
 const instructions = 'Private skill instructions';
@@ -68,6 +68,29 @@ test('OpenCode and Kilo join message parts; MiMo filters the shared store before
   });
 });
 
+test('OpenCode counts interleaved messages once without reordering their parts', async () => {
+  await fixture(db => {
+    db.run(`CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, data TEXT);
+      CREATE TABLE part (message_id TEXT, time_created INTEGER, data TEXT);`);
+    const message = db.query("INSERT INTO message VALUES (?,'one',?)");
+    message.run('user', JSON.stringify({ role: 'user' }));
+    message.run('a', JSON.stringify({ role: 'assistant', tokens: { input: 30, output: 12 }, cost: 0.25 }));
+    message.run('b', JSON.stringify({ role: 'assistant', tokens: { input: 10, output: 3 }, cost: 0.5 }));
+    const insert = db.query('INSERT INTO part VALUES (?,?,?)');
+    insert.run('user', now, JSON.stringify({ type: 'text', text: prompt }));
+    for (const [id, offset, name] of [['a', 1, 'audit'], ['b', 2, 'lint'], ['a', 3, 'review']] as const) {
+      insert.run(id, now + offset, JSON.stringify({
+        ...part, callID: name, state: { ...part.state, input: { name }, time: { end: now + offset } },
+      }));
+    }
+  }, async file => {
+    const [session] = await databaseSessions('opencode', file);
+    expect(session.loads.map(load => load.name)).toEqual(['audit', 'lint', 'review']);
+    expect(session.cost).toBe(0.75);
+    expect(session.tasks[0].metrics).toMatchObject({ tokens: 55, cost: 0.75, toolCalls: 3 });
+  });
+});
+
 test('OpenCode v2 reads completed tool content without promoting token-only rows', async () => {
   await fixture(db => {
     db.run(`CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT);
@@ -105,6 +128,28 @@ test('Hermes matches successful skill_view calls, not resources or failure JSON'
     }
   }, async file => {
     expect((await loaded('hermes', file)).loads[0].at).toBe(now + 1000);
+  });
+});
+
+test('Hermes rejects positive truncated line counts and boolean truncation flags', async () => {
+  await fixture(db => {
+    db.run('CREATE TABLE messages (session_id TEXT, role TEXT, content TEXT, tool_calls TEXT, tool_call_id TEXT, timestamp INTEGER)');
+    const insert = db.query("INSERT INTO messages VALUES ('one',?,?,?,?,?)");
+    const responses = [
+      { truncated: false, truncated_lines: 0 },
+      { truncated: false, truncated_lines: 2 },
+      { truncated: true, truncated_lines: 0 },
+      { truncated_lines: true },
+    ];
+    for (const [i, flags] of responses.entries()) {
+      const id = `call-${i}`;
+      const calls = [{ id, function: { name: 'skill_view', arguments: tool.input } }];
+      insert.run('assistant', null, JSON.stringify(calls), null, now + i * 2);
+      insert.run('tool', JSON.stringify({ success: true, content: instructions, ...flags }), null, id, now + i * 2 + 1);
+    }
+  }, async file => {
+    const session = await loaded('hermes', file);
+    expect(session.loads[0].at).toBe(now + 1);
   });
 });
 
@@ -150,7 +195,7 @@ test('Zed reads compressed native threads, skips imported threads and token-only
   });
 });
 
-test('Zed keeps both readable threads around a damaged compressed thread', async () => {
+test('Zed warns on damaged compression and malformed JSON, not valid snapshots without messages', async () => {
   await fixture(db => {
     db.run('CREATE TABLE threads (id TEXT, data BLOB, data_type TEXT)');
     const insert = db.query("INSERT INTO threads VALUES (?,?,'zstd')");
@@ -162,16 +207,19 @@ test('Zed keeps both readable threads around a damaged compressed thread', async
     ] }));
     insert.run('first', thread);
     insert.run('broken', Buffer.from('not compressed'));
+    insert.run('snapshot', Bun.zstdCompressSync('{"cumulative_token_usage":{}}'));
+    insert.run('empty', Bun.zstdCompressSync('null'));
+    insert.run('malformed', Bun.zstdCompressSync('{"messages":['));
     insert.run('last', thread);
   }, async file => {
     const original = await Bun.file(file).bytes();
-    let warnings = 0;
-    const sessions = await databaseSessions('zed', file, undefined, () => warnings++);
+    const warnings: string[] = [];
+    const sessions = await databaseSessions('zed', file, undefined, code => warnings.push(code));
     expect(sessions.map(s => [s.id, s.loads.map(load => [load.name, load.at])])).toEqual([
       ['first', [['audit', now + 1]]], ['last', [['audit', now + 1]]],
     ]);
     expect(sessions.map(s => s.tasks[0].loadCount)).toEqual([1, 1]);
-    expect(warnings).toBe(1);
+    expect(warnings).toEqual(['record-decode', 'record-decode']);
     expect(await Bun.file(file).bytes()).toEqual(original);
   });
 });
@@ -214,6 +262,26 @@ test('OpenClaw preserves event order and recovers signed archives without readin
     expect(warnings).toBe(1);
     expect(JSON.stringify(sessions)).not.toContain('/home/private');
     expect(await Bun.file(file).bytes()).toEqual(original);
+  });
+});
+
+test('OpenClaw verifies UTF-8 text archives and retains a proven load without a user message', async () => {
+  const header = JSON.stringify({ type: 'session', cwd: '/demo', timestamp: now });
+  const event = JSON.stringify({ type: 'skill_loaded', name: 'audit', path, content: 'Review café data', timestamp: now + 1 });
+  const archive = `${header}\n${event}`;
+  const digest = createHash('sha256').update(Buffer.from(archive, 'utf8')).digest('hex');
+  await fixture(db => {
+    db.run('CREATE TABLE session_transcript_archives (session_id TEXT, encoding TEXT, archive_blob TEXT, archive_sha256 TEXT)');
+    const insert = db.query("INSERT INTO session_transcript_archives VALUES (?,'json',?,?)");
+    insert.run('empty', header, null);
+    insert.run('invalid', archive + '\n', digest);
+    insert.run('valid', archive, digest);
+  }, async file => {
+    const source = sourceKey('/demo/skills/audit/SKILL.md');
+    const warnings: string[] = [];
+    const sessions = await databaseSessions('openclaw', file, undefined, code => warnings.push(code), new Map([[sourceKey(path), source]]));
+    expect(warnings).toEqual(['archive-digest']);
+    expect(sessions).toMatchObject([{ id: 'valid', tasks: [], loads: [{ name: 'audit', source, at: now + 1 }] }]);
   });
 });
 

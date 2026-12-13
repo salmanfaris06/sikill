@@ -1,5 +1,6 @@
 export const unknownAgent = 'Unknown agent. Use --agents to list valid IDs.';
 export const invalidScope = 'Use --sessions DIR with at most one --agent ID.';
+export const invalidCache = 'Use a new file or an existing Sikill cache for --db.';
 const unreadableRoot = 'Cannot read the session directory. Check --sessions and read permissions.';
 
 // Only catalog text and agent IDs enter reports. Parser and OS errors can contain private data.
@@ -55,7 +56,7 @@ export type ScanDiagnostic = {
 export function diagnostic(cause: unknown): string {
   if (cause instanceof Error) {
     const { message } = cause;
-    if (message === unknownAgent || message === invalidScope || message === unreadableRoot) return message;
+    if (message === unknownAgent || message === invalidScope || message === invalidCache || message === unreadableRoot) return message;
   }
   return 'Could not open the report. Check --help, input paths and permissions.';
 }

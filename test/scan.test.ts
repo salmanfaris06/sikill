@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { Inspection } from '../src/inspect';
@@ -73,6 +73,46 @@ test('scan groups rejected sessions and inventory separately without retaining p
   }
 });
 
+test('an alias reload preserves checks until the link points to a different installation', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'sikill-'));
+  try {
+    const sessions = join(dir, 'sessions');
+    const skills = join(dir, 'skills');
+    const options = { sessions, database: join(dir, 'cache.sqlite'), roots: [{ dir: skills, project: null }] };
+    await mkdir(sessions);
+    for (const folder of ['first', 'second']) {
+      await mkdir(join(skills, folder), { recursive: true });
+      await writeFile(join(skills, folder, 'SKILL.md'), '---\nname: debug\n---\nInstructions');
+    }
+    const link = join(skills, 'alias');
+    await symlink(join(skills, 'first'), link, 'junction');
+    const events = [
+      { type: 'message', id: 'd', parentId: 'c', message: { role: 'assistant', model: 'm',
+        content: [{ type: 'toolCall', id: 'check', name: 'bash', arguments: { command: 'bun test' } }] } },
+      { type: 'message', id: 'e', parentId: 'd', message: { role: 'toolResult', toolCallId: 'check',
+        toolName: 'bash', isError: false, content: '1 pass\n0 fail' } },
+      { type: 'custom_message', id: 'f', parentId: 'e', customType: 'skill-prompt',
+        details: { name: 'debug', path: join(link, 'SKILL.md') }, content: 'Instructions' },
+    ];
+    await writeFile(join(sessions, 'one.jsonl'), transcript(join(skills, 'first', 'SKILL.md'), 'main')
+      + events.map(entry => JSON.stringify({ ...entry, timestamp: time })).join('\n'));
+    const first = await scan(options);
+    const [session] = first.sessions;
+    expect(session.loads[0].source).toBe(session.loads[1].source);
+    expect(session.tasks).toMatchObject([
+      { loadCount: 0 },
+      { loadCount: 2, outcomes: { tests: false }, metrics: { checks: 1 } },
+    ]);
+    expect(await scan(options)).toEqual(first);
+    await rm(link);
+    await symlink(join(skills, 'second'), link, 'junction');
+    const [changed] = (await scan(options)).sessions;
+    expect(changed.loads[0].source).not.toBe(changed.loads[1].source);
+    expect(changed.tasks[1].outcomes).toEqual({});
+    expect(changed.tasks[1].metrics?.checks).toBe(0);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('cache excludes private text and keeps local skills and subagents separate across file changes', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'sikill-'));
   try {
@@ -102,11 +142,15 @@ test('cache excludes private text and keeps local skills and subagents separate 
     // Same file and timestamps, but a legacy parser failed to see the skill.
     const old = new Database(database);
     try {
-      old.run(`UPDATE cache SET stamp = '4:' || substr(stamp, 3), facts = json_set(facts, '$.loads', json('[]'))`);
+      old.run(`UPDATE cache SET stamp = '5:' || substr(stamp, 3), facts = json_set(facts, '$.loads', json('[]'))`);
     } finally { old.close(true); }
     const reparsed = await scan(options);
     expect(reparsed).toEqual(first);
     expect(await scan(options)).toEqual(reparsed);
+    const broken = new Database(database);
+    try { broken.run(`UPDATE cache SET facts = '{broken'`); }
+    finally { broken.close(true); }
+    expect(await scan(options)).toEqual(first);
     expect(await Bun.file(file).text()).toBe(input);
     const db = new Database(database, { readonly: true });
     try {

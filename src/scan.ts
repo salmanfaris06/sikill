@@ -5,6 +5,7 @@ import { digest, projectKey, skillName, sourceKey } from './identity';
 import { object } from './records';
 import type { AgentStatus, Session, Snapshot } from './model';
 import type { AgentCatalog, Source } from './agents';
+import { sessionCache } from './cache';
 import { databaseSessions } from './databases';
 import { fileSession, usageAvailable } from './files';
 import { scanIssues, type ScanDiagnostic } from './diagnostics';
@@ -45,7 +46,8 @@ async function inventory(roots: ScanOptions['roots'], snapshot: Snapshot,
       try {
         const target = await realpath(file);
         const source = sourceKey(target);
-        aliases.set(sourceKey(file), source);
+        const alias = sourceKey(file);
+        if (alias !== source) aliases.set(alias, source);
         if (seen.has(source) || !(await stat(target)).isFile()) continue;
         const header = await Bun.file(target).slice(0, 16384).text();
         const yaml = /^\uFEFF?---\s*\r?\n([\s\S]*?)\r?\n---(?:\s|$)/.exec(header)?.[1];
@@ -66,9 +68,7 @@ async function inventory(roots: ScanOptions['roots'], snapshot: Snapshot,
     }
   }
   snapshot.inventory.sort((a, b) => a.name.localeCompare(b.name));
-  for (const session of snapshot.sessions) {
-    for (const load of session.loads) load.source = aliases.get(load.source) ?? load.source;
-  }
+  return aliases;
 }
 
 export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<Snapshot> {
@@ -100,17 +100,13 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
   const scopes = new Set<string>();
   const seen = new Map<string, number>();
   const legacy = new Map<string, Session>();
+  const aliases = await inventory(options.roots, snapshot, warn, signal);
+  // Alias targets affect which loads reset task evidence, even for unchanged logs.
+  const version = '6' + (aliases.size ? `:${digest(JSON.stringify([...aliases].sort()))}` : '');
   await mkdir(dirname(options.database), { recursive: true, mode: 0o700 });
   const db = new Database(options.database, { create: true });
   try {
-    db.exec(`PRAGMA busy_timeout = 3000;
-      CREATE TABLE IF NOT EXISTS cache (
-        scope TEXT, file TEXT, stamp TEXT, facts TEXT NOT NULL, PRIMARY KEY(scope, file)
-      ) WITHOUT ROWID`);
-    const list = db.query<{ file: string; stamp: string }, [string]>('SELECT file, stamp FROM cache WHERE scope = ?');
-    const get = db.query<{ facts: string }, [string, string]>('SELECT facts FROM cache WHERE scope = ? AND file = ?');
-    const save = db.prepare('INSERT OR REPLACE INTO cache VALUES (?, ?, ?, ?)');
-    const discard = db.prepare('DELETE FROM cache WHERE scope = ? AND file = ?');
+    const cacheFor = sessionCache(db, version);
     function include(owner: AgentStatus, session: Session) {
       const index = seen.get(session.id);
       if (index !== undefined) {
@@ -154,8 +150,37 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
       const scope = digest(client === 'omp' && !portable ? root : `${client}:${root}:${source.pattern}`);
       if (scopes.has(scope)) return;
       scopes.add(scope);
-      const previous = new Map(list.all(scope).map(row => [row.file, row.stamp]));
+      const cache = cacheFor(scope);
       let complete = true;
+
+      function attribute(sessions: Session[], fileCount: number) {
+        const counted = sessions.length > 1 ? new Set<string>() : undefined;
+        for (const session of sessions) {
+          const id = explicit ? agent.id : session.agent ?? client;
+          const owner = agents.get(id);
+          if (!owner || (options.filter && !options.filter.has(id))) continue;
+          if (!counted?.has(id)) {
+            owner.files += fileCount;
+            counted?.add(id);
+          }
+          if (project && session.project === '?') session.project = project;
+          session.agent = id;
+          if (id !== 'omp') session.id = `${id}:${session.id}`;
+          if (!parts) {
+            include(owner, session);
+            continue;
+          }
+          // Legacy OpenCode files lack task boundaries. Prefer migrated database sessions.
+          const previous = legacy.get(session.id);
+          if (previous) {
+            previous.loads.push(...session.loads);
+            if (previous.project === '?') previous.project = session.project;
+          } else {
+            session.tasks = [];
+            legacy.set(session.id, session);
+          }
+        }
+      }
 
       async function visit(dir: string, prefix: string, depth: number) {
         signal?.throwIfAborted();
@@ -188,9 +213,6 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
           const physical = sqlite && agent.id === 'micode-desktop' ? `desktop:${file}` : file;
           if (scanned.has(physical)) continue;
           scanned.add(physical);
-          const key = digest(file);
-          const oldStamp = previous.get(key);
-          previous.delete(key);
           try {
             let sessions: Session[];
             if (source.format === 'crush-registry' && !explicit) {
@@ -217,28 +239,21 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
             if (sqlite) {
               // A live WAL may change without changing the database stamp. Always read a fresh snapshot.
               const warnings = agent.warnings;
-              sessions = await databaseSessions(agent.id, file, signal, code => warn(code, root, file, agent));
+              sessions = await databaseSessions(agent.id, file, signal, code => warn(code, root, file, agent), aliases);
               if (!sessions.length && agent.warnings > warnings) continue;
             } else {
-              const info = await stat(file, { bigint: true });
               const nested = !!source.nested || (agent.id === 'omp' && depth >= 2) || /(?:^|\/)subagents?\//i.test(name);
-              let stamp = `5:${info.size}:${info.mtimeNs}:${info.ctimeNs}:${Number(nested)}`;
-              if (journal) {
-                const side = await stat(journal, { bigint: true });
-                stamp += `:${side.size}:${side.mtimeNs}:${side.ctimeNs}`;
-              }
-              const cached = stamp === oldStamp ? get.get(scope, key) : null;
               let reason: string | undefined;
-              const session: Session | null = cached ? JSON.parse(cached.facts) : await fileSession(client, file, nested, signal, portable,
-                journal, options.inspection && client === 'omp' ? message => { reason = message; } : undefined);
+              const session = await cache.read(file, nested, journal, () => fileSession(client, file, {
+                nested, signal, portable, journal, aliases,
+                rejectHeader: options.inspection && client === 'omp' ? message => { reason = message; } : undefined,
+              }));
               if (!session) {
-                discard.run(scope, key);
                 agent.files++;
                 agent.status = 'unrecognized';
                 if (agent.id === 'omp' || explicit) warn(client === 'omp' && !portable ? 'invalid-header' : 'unrecognized-session', root, file, agent, reason);
                 continue;
               }
-              if (!cached) save.run(scope, key, stamp, JSON.stringify(session));
               sessions = [session];
             }
             if (!sessions.length) {
@@ -247,35 +262,12 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
               agent.status = 'unrecognized';
               continue;
             }
-            let counted = false;
-            for (const session of sessions) {
-              const id = explicit ? agent.id : session.agent ?? client;
-              const owner = agents.get(id);
-              if (!owner || (options.filter && !options.filter.has(id))) continue;
-              if (!counted) { owner.files += journal ? 2 : 1; counted = true; }
-              if (project && session.project === '?') session.project = project;
-              session.agent = id;
-              if (id !== 'omp') session.id = `${id}:${session.id}`;
-              if (parts) {
-                // Legacy OpenCode stores one part per file. These fragments cannot establish
-                // task boundaries; combine loads only, and prefer a migrated database session.
-                const previous = legacy.get(session.id);
-                if (previous) {
-                  previous.loads.push(...session.loads);
-                  if (previous.project === '?') previous.project = session.project;
-                } else {
-                  session.tasks = [];
-                  legacy.set(session.id, session);
-                }
-                continue;
-              }
-              include(owner, session);
-            }
+            attribute(sessions, journal ? 2 : 1);
           } catch (error) {
             signal?.throwIfAborted();
             if (ioError(error)) {
               warn('unreadable-file', root, journal && error.path === journal ? journal : file, agent, error.code);
-            } else if (error instanceof Error && error.name === 'SQLiteError') {
+            } else if (sqlite && error instanceof Error && error.name === 'SQLiteError') {
               const code = 'code' in error ? error.code : undefined;
               warn(code === 'SQLITE_BUSY' || code === 'SQLITE_LOCKED' ? 'database-busy' : 'database-read', root, file, agent);
             } else if (error instanceof SyntaxError) {
@@ -291,9 +283,7 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
       }
       await visit(root, '', 0);
       signal?.throwIfAborted();
-      if (complete && previous.size) db.transaction(() => {
-        for (const key of previous.keys()) discard.run(scope, key);
-      })();
+      if (complete) cache.removeMissing();
     }
     for (const [id, definition] of Object.entries(catalog)) {
       for (const source of definition.sources) await walk(agents.get(id)!, source);
@@ -309,7 +299,6 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
   } finally {
     db.close(true);
   }
-  await inventory(options.roots, snapshot, warn, signal);
   snapshot.diagnostics = [...groups.values()].sort((a, b) =>
     b.count - a.count || (a.agent ?? '').localeCompare(b.agent ?? '') || a.code.localeCompare(b.code));
   return snapshot;

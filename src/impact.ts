@@ -1,4 +1,4 @@
-import type { Counts, Indicator, Installation, OutcomeSummary, Row, SkillImpact, Task, TaskMetrics } from './model';
+import type { Comparison, Counts, Indicator, Installation, OutcomeSummary, Row, SkillImpact, Task, TaskMetrics } from './model';
 
 export function emptySummary(): OutcomeSummary {
   return { tasks: 0, incomplete: 0, observed: 0, outcomes: {} };
@@ -97,21 +97,46 @@ export function explore(groups: Map<string, CohortGroup>) {
   }
 }
 
-function recommendation(source: Installation): SkillImpact['recommendation'] {
-  let action: SkillImpact['recommendation'] = 'insufficient';
-  const firstProject = new Map<Indicator, string>();
-  for (const c of source.comparisons) {
-    if (c.match !== 'exact' || c.withSkill.known < 10 || c.baseline.known < 10) continue;
-    if (!c.review) {
-      if (action === 'insufficient') action = 'retain';
-      continue;
+export const minimumMeasured = 10;
+
+export function sampleGap(withSkill: Counts, baseline: Counts) {
+  return Math.max(0, minimumMeasured - withSkill.known) + Math.max(0, minimumMeasured - baseline.known);
+}
+
+// More measurements cannot turn a different set of companions into an exact match.
+export function exactSampleGap(match: Comparison['match'], withSkill: Counts, baseline: Counts) {
+  return match === 'exact' ? sampleGap(withSkill, baseline) : Infinity;
+}
+
+export function closestComparison(sources: Installation[]) {
+  let closest: { comparison: Comparison; installation: Installation } | undefined;
+  let missing = Infinity;
+  for (const installation of sources) {
+    for (const c of installation.comparisons) {
+      const gap = exactSampleGap(c.match, c.withSkill, c.baseline);
+      if (gap < missing) {
+        closest = { comparison: c, installation };
+        missing = gap;
+      }
     }
-    const first = firstProject.get(c.indicator);
-    if (first && first !== c.project) return 'improve';
-    firstProject.set(c.indicator, c.project);
-    action = 'review';
   }
-  return action;
+  return closest;
+}
+
+export function recommendation(source: Installation): { action: SkillImpact['recommendation']; evidence: Comparison[] } {
+  let measured = false;
+  let first: Map<Indicator, Comparison> | undefined;
+  for (const c of source.comparisons) {
+    if (exactSampleGap(c.match, c.withSkill, c.baseline) !== 0) continue;
+    measured = true;
+    if (!c.review) continue;
+    first ??= new Map();
+    const prior = first.get(c.indicator);
+    if (!prior) first.set(c.indicator, c);
+    else if (prior.project !== c.project) return { action: 'improve', evidence: [prior, c] };
+  }
+  if (first) return { action: 'review', evidence: [first.values().next().value!] };
+  return { action: measured ? 'retain' : 'insufficient', evidence: [] };
 }
 
 const priority = { insufficient: 0, retain: 1, review: 2, improve: 3 };
@@ -120,7 +145,7 @@ export function finishImpact(row: Row) {
   // Only one installation can supply the evidence for a recommendation.
   const impact = row.impact ??= emptyImpact();
   for (const source of row.sources) {
-    source.recommendation = recommendation(source);
+    source.recommendation = recommendation(source).action;
     source.comparisons.sort((a, b) => Number(b.review) - Number(a.review)
       || Number(a.delta === null) - Number(b.delta === null) || a.match.localeCompare(b.match));
     source.exploratory.sort((a, b) => Math.min(b.withSkill.known, b.baseline.known) - Math.min(a.withSkill.known, a.baseline.known));

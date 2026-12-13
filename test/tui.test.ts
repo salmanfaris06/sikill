@@ -585,6 +585,23 @@ test('the applied period stays distinct from the cursor on a narrow terminal', a
   expect(applied).toContain('○ 30 days');
 });
 
+test('resize hint ignores hidden navigation and keeps the prior selection', async () => {
+  await using ui = await terminal(async (days, project) =>
+    buildReport({ ...data, diagnostics: [data.diagnostics[0]], warnings: 1 }, days, project, at));
+  await ui.waitForFrame(text => text.includes('audit'));
+  for (const [width, height] of [[80, 24], [36, 11]]) {
+    ui.resize(width, height);
+    expect(await ui.frame('2', 'END')).toContain('2/2');
+    ui.resize(35, 10);
+    expect(await ui.frame('w', 'END', 'RETURN')).toContain('Resize to 36×11');
+    ui.resize(width, height);
+    expect(await ui.frame('RETURN')).toContain('Details · qdpro');
+    await ui.frame('ESCAPE', '/');
+    ui.resize(35, 10);
+    expect(await ui.frame('ESCAPE')).toContain('Resize to 36×11');
+  }
+});
+
 test('search keeps keyboard shortcuts isolated during terminal resizing', async () => {
   await using ui = await terminal();
   await ui.waitForFrame(text => text.includes('audit'));

@@ -131,13 +131,16 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     draw();
   }
 
+  function tooSmall() {
+    return renderer.terminalWidth < 36 || renderer.terminalHeight < 11;
+  }
+
   function draw() {
     if (renderer.isDestroyed) return;
     const width = renderer.terminalWidth - 2;
     const height = renderer.terminalHeight;
-    const small = width < 34 || height < 11;
     chartHeight = 0;
-    if (small) {
+    if (tooSmall()) {
       const hint = searching ? 'Esc cancel search · need 36×11' : 'Resize to 36×11 · q quit';
       flushSync(() => root.render(<text fg={colors.warning} wrapMode="none">{clip(hint, Math.max(1, width))}</text>));
       return;
@@ -437,6 +440,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
   renderer.on('resize', draw);
   renderer.keyInput.on('keypress', key => {
     const { name } = key;
+    if (tooSmall() && name !== (searching ? 'escape' : 'q')) return;
     const enter = name === 'return' || name === 'enter' || name === 'linefeed';
     if (searching) {
       if (name !== 'escape' && !enter) return;

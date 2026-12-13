@@ -3,17 +3,21 @@ import { createHash } from 'node:crypto';
 import { zstdDecompressSync } from 'node:zlib';
 import { digest } from './identity';
 import type { Session } from './model';
-import { object, type RecordData as Row } from './records';
+import { items, object, type RecordData as Row } from './records';
 import { parseTranscript } from './transcript';
 
 type Records = Iterable<Row | null>;
 const decoder = new TextDecoder();
 
-function json(value: unknown): unknown {
+function json(value: unknown, warn?: RecordWarning): unknown {
   if (value instanceof Uint8Array) value = decoder.decode(value);
   if (typeof value !== 'string') return value;
   try { return JSON.parse(value); }
-  catch (error) { if (error instanceof SyntaxError) return null; throw error; }
+  catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    warn?.('record-decode');
+    return null;
+  }
 }
 
 function decode(value: unknown, encoding: unknown, size?: unknown) {
@@ -26,10 +30,6 @@ function decode(value: unknown, encoding: unknown, size?: unknown) {
   catch { throw new SyntaxError('Invalid compressed transcript.'); }
   if (typeof size === 'number' && decoded.length !== size) throw new SyntaxError('Invalid transcript size.');
   return decoder.decode(decoded);
-}
-
-function* blocks(value: unknown) {
-  if (Array.isArray(value)) for (const block of value) yield object(block);
 }
 
 function text(value: unknown): string {
@@ -127,10 +127,11 @@ function* openCodeRows(store: Store) {
 }
 
 function* openCode(rows: Iterable<Row>): Records {
+  // Parts can interleave. Cache only the current payload, but emit each message's usage once.
+  const emitted = new Set<unknown>();
   let previous: unknown, message: Row = {};
   for (const row of rows) {
-    const first = !row.id || row.id !== previous;
-    if (first) {
+    if (row.id == null || row.id !== previous) {
       previous = row.id;
       message = object(json(row.data));
     }
@@ -145,13 +146,14 @@ function* openCode(rows: Iterable<Row>): Records {
       continue;
     }
     if (role && role !== 'assistant') continue;
-    if (first && (part || (Array.isArray(message.content) ? message.content.length : message.content) || message.tool_calls)) {
+    if (!emitted.has(row.id) && (part || (Array.isArray(message.content) ? message.content.length : message.content) || message.tool_calls)) {
+      if (row.id != null) emitted.add(row.id);
       yield {
         role: 'assistant', model, timestamp, tokens: message.tokens, cost: message.cost,
         providerID: message.providerID, path: message.path, tool_calls: message.tool_calls
       };
     }
-    for (const item of part ? [object(part)] : blocks(message.content)) {
+    for (const item of part ? [object(part)] : items(message.content)) {
       if (item.type !== 'tool') continue;
       const state = object(item.state);
       const time = object(item.time);
@@ -174,11 +176,13 @@ function* hermes(rows: Iterable<Row>): Records {
       const output = body.content ?? body.output ?? (body.success == null ? content : undefined);
       yield {
         ...result(row.tool_call_id, output, error ? true : success ? false : undefined, timestamp),
-        truncated: body.truncated || body.truncated_lines, exitCode: body.exit_code
+        truncated: body.truncated === true || body.truncated_lines === true ||
+          (typeof body.truncated_lines === 'number' && body.truncated_lines > 0),
+        exitCode: body.exit_code
       };
     } else if (role === 'user' || role === 'assistant') {
       const calls = json(row.tool_calls);
-      if (Array.isArray(calls)) for (const item of blocks(calls)) {
+      for (const item of items(calls)) {
         const fn = object(item.function ?? item);
         // skill_view(name, file_path) reads a supporting file, not the skill itself.
         if (fn.name === 'skill_view' && object(json(fn.arguments)).file_path) fn.name = 'skill_resource';
@@ -207,7 +211,7 @@ function* messageRows(agent: string, rows: Iterable<Row>): Records {
     }
     const content = json(row.content_json ?? row.parts);
     if (content === null) { yield null; continue; }
-    for (const block of blocks(content)) {
+    for (const block of items(content)) {
       const data = object(block.data);
       if (block.type === 'text' && !data.hidden) {
         yield { role, content: block.text ?? data.text, timestamp, model: row.model };
@@ -245,13 +249,13 @@ function* messageRows(agent: string, rows: Iterable<Row>): Records {
 }
 
 function* zed(messages: unknown): Records {
-  for (const msg of blocks(messages)) {
+  for (const msg of items(messages)) {
     const timestamp = msg.timestamp;
     const agent = object(msg.Agent);
     const user = object(msg.User);
     const prompt = user.content ?? (msg.role === 'user' ? msg.segments : undefined);
     if (prompt) yield { role: 'user', content: text(prompt), timestamp };
-    for (const item of blocks(agent.content ?? (msg.role === 'assistant' ? msg.tool_uses : undefined))) {
+    for (const item of items(agent.content ?? (msg.role === 'assistant' ? msg.tool_uses : undefined))) {
       const tool = object(item.ToolUse ?? item);
       if (!tool.name || tool.is_input_complete === false) continue;
       const input = object(tool.input);
@@ -262,7 +266,7 @@ function* zed(messages: unknown): Records {
       if (output.tool_use_id && output.tool_use_id !== id) continue;
       yield result(id, text(output.content), output.is_error, output.timestamp ?? timestamp);
     }
-    for (const output of blocks(msg.tool_results)) {
+    for (const output of items(msg.tool_results)) {
       yield result(output.tool_use_id, text(output.content), output.is_error, output.timestamp ?? timestamp);
     }
     if (msg.role && !msg.segments && !msg.tool_uses && !msg.tool_results) yield msg;
@@ -270,12 +274,12 @@ function* zed(messages: unknown): Records {
 }
 
 function* kiro(history: unknown): Records {
-  for (const turn of blocks(history)) {
+  for (const turn of items(history)) {
     const meta = object(turn.request_metadata);
     const timestamp = meta.request_start_timestamp_ms;
     const user = object(object(turn.user).content);
     if (user.Prompt) yield { role: 'user', content: object(user.Prompt).prompt, timestamp };
-    for (const output of blocks(user.ToolUseResults)) {
+    for (const output of items(user.ToolUseResults)) {
       yield result(output.tool_use_id, text(output.content), String(output.status).toLowerCase() !== 'success', timestamp);
     }
     const assistant = object(turn.assistant);
@@ -319,7 +323,7 @@ function* openClaw(rows: Iterable<Row>): Records {
 type RecordWarning = (code: 'archive-digest' | 'record-decode') => void;
 
 function decodeRecord(value: unknown, encoding: unknown, warn?: RecordWarning, sha256?: unknown) {
-  if (value instanceof Uint8Array && typeof sha256 === 'string' &&
+  if (typeof sha256 === 'string' && (typeof value === 'string' || value instanceof Uint8Array) &&
     createHash('sha256').update(value).digest('hex') !== sha256.toLowerCase()) {
     warn?.('archive-digest');
     return;
@@ -349,7 +353,7 @@ function* octofriend(rows: Iterable<Row>): Records {
       yield { ...branch, role: 'user', content: text(ir.content), timestamp };
     } else if (ir.role === 'assistant') {
       const calls = [];
-      for (const tool of blocks(ir.toolCalls)) {
+      for (const tool of items(ir.toolCalls)) {
         if (tool.type !== 'tool-call') continue;
         const parsed = object(tool.parsed);
         const input = object(parsed.arguments ?? tool.original ?? parsed);
@@ -442,7 +446,9 @@ function* antigravity(rows: Iterable<Row>): Records {
   }
 }
 
-export async function databaseSessions(agent: string, file: string, signal?: AbortSignal, warn?: RecordWarning): Promise<Session[]> {
+export async function databaseSessions(
+  agent: string, file: string, signal?: AbortSignal, warn?: RecordWarning, aliases?: ReadonlyMap<string, string>,
+): Promise<Session[]> {
   signal?.throwIfAborted();
   const db = new Database(file, { readonly: true });
   const sessions: Session[] = [];
@@ -465,8 +471,8 @@ export async function databaseSessions(agent: string, file: string, signal?: Abo
       }
     }
     const fallback = typeof id === 'string' && id ? id : digest(file).slice(0, 24);
-    const session = await parseTranscript(agent, records(), fallback, nested, signal);
-    if (session && observed) sessions.push(session);
+    const session = await parseTranscript(agent, records(), fallback, nested, signal, aliases);
+    if (session && (observed || session.loads.length)) sessions.push(session);
   }
   try {
     const store = new Store(db, signal);
@@ -496,7 +502,7 @@ export async function databaseSessions(agent: string, file: string, signal?: Abo
       for (const row of store.rows('threads', 'id data', 'data_type created_at updated_at folder_paths folder_paths_order parent_id')) {
         const data = decodeRecord(row.data, row.data_type ?? 'json', warn);
         if (data === undefined) continue;
-        const thread = object(json(data));
+        const thread = object(json(data, warn));
         if (thread.imported || !Array.isArray(thread.messages)) continue;
         const paths = typeof row.folder_paths === 'string' ? row.folder_paths.split('\n') : [];
         const index = typeof row.folder_paths_order === 'string' ? parseInt(row.folder_paths_order, 10) : 0;

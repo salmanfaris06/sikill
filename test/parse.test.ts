@@ -45,6 +45,25 @@ const command = {
   details: { name: 'audit', path, args: 'Tinjau perubahan' }, content: 'instruksi pribadi',
 };
 
+test('resolved read metadata may name the inventory target of a skill alias', async () => {
+  const alias = '/store/skills/audit/SKILL.md';
+  const aliases = new Map([[sourceKey(alias), sourceKey(path)]]);
+  const session = await parseSession(journal([
+    assistant(call('read', 'read', alias)),
+    result('read', 'read', 'Instructions', { details: { resolvedPath: path } }),
+  ]), false, undefined, aliases);
+  expect(session?.loads).toMatchObject([{ name: 'audit', source: sourceKey(path) }]);
+});
+
+test('a placeholder or partial prompt is not a delivered skill', async () => {
+  const session = await parseSession(journal([
+    { ...command, content: '[output truncated]' },
+    { ...command, details: { ...command.details, truncated: true } },
+    command,
+  ]), false);
+  expect(session?.loads).toEqual([{ name: 'audit', source: sourceKey(path), via: 'command', at: start + 3000 }]);
+});
+
 test('count verified loads, not allowlists, command text, supporting files or failed reads', async () => {
   const session = await parseSession(journal([
     { type: 'session_init', skills: ['audit'] },
@@ -275,6 +294,10 @@ test('keep failures across suites in one command and require a measured pass', a
   const failure = 'test result: FAILED. 0 passed; 1 failed;';
   const pass = 'test result: ok. 2 passed; 0 failed;';
   for (const [runner, output, tests, truncated] of [
+    ['jest', 'Test Suites: 1 failed, 1 passed, 2 total\nTests: 2 passed, 2 total', true],
+    ['vitest', 'Tests  2 passed (2)\nTest Files  1 passed, 1 failed (2)', true],
+    ['jest', 'Test Suites: 2 passed, 2 total', undefined],
+    ['vitest', 'Test Files  1 passed (1)\nTests  2 passed (2)', false],
     ['cargo test', `${failure}\n${pass}`, true],
     ['cargo test', `${pass}\n${failure}`, true],
     ['cargo test', `${pass}\ntest result: ok. 0 passed; 0 failed;`, false],

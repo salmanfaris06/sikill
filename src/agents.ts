@@ -36,6 +36,16 @@ function agent(name: string, ...sources: Source[]) {
   return { name, sources };
 }
 
+function expand(value: string, home: string, cwd: string, platform: string) {
+  const { isAbsolute, normalize, join } = platform === 'win32' ? win32 : posix;
+  if (/^~(?:[\\/]|$)/.test(value)) return join(home, value.slice(2));
+  return isAbsolute(value) ? normalize(value) : join(cwd, value);
+}
+
+export function ompRoot(home: string, cwd: string, env: Record<string, string | undefined>, platform: string) {
+  return expand(env.PI_CODING_AGENT_DIR?.trim() || '~/.omp/agent', home, cwd, platform);
+}
+
 /** Resolve known stores only. Never follow paths supplied by a transcript. */
 export function agentSources(
   home: string, cwd: string, env: Record<string, string | undefined>, platform: string,
@@ -44,13 +54,9 @@ export function agentSources(
   const mac = platform === 'darwin';
   const { basename, dirname, isAbsolute, join, normalize, relative } = windows ? win32 : posix;
   const user = (path: string) => join(home, path);
-  function expand(value: string) {
-    if (/^~(?:[\\/]|$)/.test(value)) return user(value.slice(2));
-    return isAbsolute(value) ? normalize(value) : join(cwd, value);
-  }
   function override(key: string) {
     const value = env[key]?.trim();
-    return value ? expand(value) : undefined;
+    return value ? expand(value, home, cwd, platform) : undefined;
   }
   function absolute(key: string) {
     const value = env[key]?.trim();
@@ -123,7 +129,7 @@ export function agentSources(
   const reasonixRoot = (value?: string) => value?.replace(/\$\{([a-z_]\w*)(?::-([^}]*))?\}/gi,
     (_, name: string, fallback: string) => env[name] || fallback || '').trim();
   const state = reasonixRoot(env.REASONIX_STATE_HOME) || reasonixRoot(env.REASONIX_HOME);
-  const reasonix = state ? expand(state) : windows ? join(app, 'reasonix') : user('.reasonix');
+  const reasonix = state ? expand(state, home, cwd, platform) : windows ? join(app, 'reasonix') : user('.reasonix');
   const empryo = windows ? join(local, 'Empryo') : join(absolute('EMPRYO_HOME') ?? home, '.empryo');
   const raven = root('RAVEN_HOME', '.raven');
   const vibe = join(root('VIBE_HOME', '.vibe'), 'logs/session');
@@ -219,7 +225,7 @@ export function agentSources(
     dsh: agent('DeepSeek Harness', tree(join(root('DSH_HOME', '.dsh'), 'sessions'), /(?:^|\/)session(?:\.v\d+)?\.jsonl(?:\.zstd)?$/i)),
     mcode: agent('MiniMax Code', ...captures.map(dir => tree(join(dir, 'mcode')))),
     fx: agent('Fx', tree(fx, /(?:^|\/)events\.jsonl$/i), { ...tree(fx, /(?:^|\/)usage-v2\.json$/i), usageOnly: true }),
-    omp: agent('Oh My Pi', tree(join(root('PI_CODING_AGENT_DIR', '.omp/agent'), 'sessions'))),
+    omp: agent('Oh My Pi', tree(join(ompRoot(home, cwd, env, platform), 'sessions'))),
     lmstudio: agent('LM Studio', { ...tree(join(root('LM_STUDIO_HOME', '.lmstudio'), 'server-logs'), /\.log$/i), usageOnly: true }),
     unsloth: agent('Unsloth', flat(root('UNSLOTH_STUDIO_HOME', '.unsloth/studio'), /^studio\.db$/i)),
     hindsight: agent('Hindsight', { ...flat(join(root('HINDSIGHT_HOME', '.hindsight'), 'usage'), /^[^/]+\.jsonl$/i), usageOnly: true }),
@@ -254,7 +260,7 @@ export function agentSources(
       const id = entry.slice(0, colon).trim();
       const path = entry.slice(colon + 1).trim();
       if (colon <= 0 || !path || !Object.hasOwn(catalog, id)) continue;
-      const dir = expand(path);
+      const dir = expand(path, home, cwd, platform);
       if (!relative(home, dir) || !relative(cwd, dir) || dirname(dir) === dir) continue;
       const { sources } = catalog[id];
       const patterns = new Set<string>();

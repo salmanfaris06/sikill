@@ -3,7 +3,7 @@ import './libc';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { agentSources, type AgentCatalog } from './agents';
+import { agentSources, ompRoot, type AgentCatalog } from './agents';
 import { diagnostic, invalidScope, unknownAgent } from './diagnostics';
 import { projectKey } from './identity';
 import type { GetReport, Snapshot } from './model';
@@ -23,7 +23,7 @@ const help = `Sikill · Local skill usage and task outcomes
                   the import. Without --agent, read OMP JSONL as before.
   --skills DIR    Replace the default inventory with a directory of */SKILL.md files.
                   Repeat this option to scan multiple directories.
-  --db FILE       Metrics cache. Defaults to ~/.sikill/stats.sqlite.
+  --db FILE       New file or existing Sikill cache. Default: ~/.sikill/stats.sqlite.
   --json          Print a 30-day report with scan diagnostics as JSON and exit.
   --inspect       Show local file locations in the interactive warning list only.
   --no-motion     Disable the loading spinner and chart transitions.
@@ -51,8 +51,8 @@ async function main() {
   });
   if (values.help) { console.log(help); return; }
   const home = homedir();
-  const agent = process.env.PI_CODING_AGENT_DIR || join(home, '.omp', 'agent');
   const cwd = process.cwd();
+  const agent = ompRoot(home, cwd, process.env, process.platform);
   const catalog = agentSources(home, cwd, process.env, process.platform);
   const ids = new Set(values.agent?.flatMap(value => value.split(',').map(id => id.trim().toLowerCase())));
   for (const id of ids) {
