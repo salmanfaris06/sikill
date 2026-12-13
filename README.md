@@ -15,7 +15,7 @@ Explore local sessions and compare task outcomes with and without a skill, direc
 [![OpenTUI](https://img.shields.io/badge/terminal-OpenTUI-20546b?style=flat-square)](https://github.com/anomalyco/opentui)
 [![MIT](https://img.shields.io/badge/license-MIT-287859?style=flat-square)](LICENSE)
 
-[Quick start](#quick-start) · [Supported agents](#supported-agents) · [Usage](#usage) · [Documentation](docs/index.md)
+[Run with npm or Bun](#run-with-npm-or-bun) · [Quick start](#quick-start) · [Supported agents](#supported-agents) · [Usage](#usage) · [Documentation](docs/index.md)
 
 </div>
 
@@ -210,6 +210,23 @@ Paths are representative defaults. `App` means the platform's application data d
 - **Export the evidence.** Use the same report in the terminal and JSON. Keep project and source IDs distinct even when labels match.
 
 ## Installation
+
+### Run with npm or Bun
+
+Open the dashboard from [npm](https://www.npmjs.com/package/sikill) without a global install. Choose one command:
+
+```sh
+npx sikill
+bun x --bun sikill
+```
+
+The first command needs Node.js and npm. The second needs only Bun. With both runtimes installed, you can also use `bunx sikill`. On Windows with Bun 1.4.4, prefer `bun x` because `bunx` can hang on first install.
+
+Add options after the package name, for example `npx sikill --agent codex --json` or `bun x --bun sikill --help`. Use `--help` to check the installation without scanning local history.
+
+To keep the `sikill` command on your PATH, use `npm install -g sikill` or `bun add -g sikill`. The launcher uses Node.js by default. Keep optional dependencies enabled so the package manager can install the native executable for your system.
+
+### Native downloads
 
 Download the file for your operating system and processor. Compare its SHA-256 with the [v0.3.2 release notes](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.2). Linux and macOS archives include license notices. Windows has a [separate license ZIP](https://github.com/salmanfaris06/sikill/releases/download/v0.3.2/sikill-licenses.zip).
 

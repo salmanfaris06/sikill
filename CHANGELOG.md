@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.3](https://www.npmjs.com/package/sikill/v/0.3.3) · 2026-12-13
+
+- Run the dashboard with [npx or Bun](README.md#run-with-npm-or-bun). The package manager installs the native executable for your system. The v0.3.2 downloads remain available. Input formats, cached data and JSON output are unchanged.
+
 ## [0.3.2](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.2) · 2026-12-13
 
 [Native downloads](README.md#installation) · [Release assets and SHA-256 checksums](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.2)

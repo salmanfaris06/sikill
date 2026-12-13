@@ -1,17 +1,17 @@
 {
   "name": "sikill",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Track local skill usage and compare task outcomes across coding agents from your terminal.",
   "type": "module",
   "license": "MIT",
-  "bin": {
-    "sikill": "./src/cli.ts"
-  },
+  "private": true,
   "scripts": {
     "start": "bun src/cli.ts",
     "check": "tsc --noEmit",
     "test": "bun test",
     "smoke": "bun scripts/smoke.ts",
+    "pack:npm": "bun scripts/npm.ts",
+    "smoke:npm": "bun scripts/npm-smoke.ts",
     "build": "bun scripts/build.ts && bun scripts/notices.ts"
   },
   "dependencies": {
