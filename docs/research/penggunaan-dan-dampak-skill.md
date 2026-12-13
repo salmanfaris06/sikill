@@ -68,7 +68,7 @@ Process session contents on the user's device. Store only the metrics and local 
 
 ### Reading activity reports
 
-- Press `1` to open Overview. The chart counts **loads** in local time. The top five skills below it rank by **unique sessions**. Press `2` for the full list. A session active on two days still counts once in the ranking for the period.
+- Press `1` to open Overview. The chart counts **loads** in local time. The top 15 skills below it rank by **unique sessions**. Press `2` for the full list. A session active on two days still counts once in the ranking for the period.
 - Press `4` to open Daily. Select a date and press `Enter` to see hourly loads and the day's skills. Press `Esc` to go back. All counts reflect the selected period and project.
 - The trend view (`t`) includes days with no activity. The **Together** column counts only sessions that loaded at least two distinct skills during the period.
 - From Daily, press `Tab` to open Projects, sorted by loads. Loads also determine the top skill in each project. Press `Tab` again to open Sessions, which lists main sessions that loaded skills. Session details show only local identifiers, load times, and skill statistics.

@@ -1,6 +1,6 @@
 # Sikill terminal design
 
-Overview shows the scope, active tab, totals, chart, top five skills and available keys. The daily chart counts loads. The ranking counts sessions. Keep the unit next to each value. Skills shows the full ranking.
+Overview shows the scope, active tab, totals, chart, top 15 skills and available keys. The daily chart counts loads. The ranking counts sessions. Shorten the chart before scrolling the ranking. Keep the unit next to each value. Skills shows the full ranking.
 
 ## Layout by terminal size
 

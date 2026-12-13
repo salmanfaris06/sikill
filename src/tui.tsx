@@ -313,17 +313,15 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
           status = overviewStatus(stats, wideOverview ? Math.floor(width / 2) : width);
           summaryLines = [overviewSummary(report, width, wideOverview)];
           if (!wideOverview) summaryLines.push(status);
-          if (stats.totals.length <= width) {
-            const inset = wideOverview && stats.totals.length + 2 <= width ? '  ' : '';
-            summaryLines.push({ text: inset + stats.totals, tone: 'muted' });
-          }
           summaryWidth = width;
         }
         available -= summaryLines.length;
         const chartChrome = 1 + Number(roomy);
-        const space = Math.min(13, Math.floor(height * 0.36), available - count - chartChrome);
-        if (report.activity.total && space >= 5 && width >= 40) {
-          chartHeight = space;
+        // Shrink the chart before scrolling the ranking. Keep at least five rows visible when possible.
+        const room = available - chartChrome;
+        const minChartHeight = 5;
+        if (report.activity.total && width >= 40 && room >= minChartHeight + Math.min(count, 5)) {
+          chartHeight = Math.min(13, Math.floor(height * 0.36), Math.max(minChartHeight, room - count));
           available -= chartHeight + chartChrome;
         }
         summary = <Overview activity={report.activity} summary={summaryLines} width={width}

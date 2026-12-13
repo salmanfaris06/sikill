@@ -1,4 +1,4 @@
-import { tabs, type OverviewStats, type Tab, type View } from './dashboard';
+import { overviewLimit, tabs, type OverviewStats, type Tab, type View } from './dashboard';
 import type { Report } from './model';
 import { clip, fitIdentifier, line, type Line, type Segment } from './view';
 
@@ -20,7 +20,7 @@ export function section(tab: Tab, view: View, filtered: boolean, query: string, 
     const scope = filtered ? view === 'Impact' ? 'Needs review' : 'Non-routine' : view;
     spans.push({ text: clip(`${scope} · ⌕ ${query}`, room), tone: 'accent' });
   } else if (view === 'Overview') {
-    spans.push({ text: clip('Top 5 · unique sessions', room), tone: 'accent' });
+    spans.push({ text: clip(`Top ${overviewLimit} · unique sessions`, room), tone: 'accent' });
     if (room >= 90) spans.push({ text: '   2 All skills', tone: 'muted' });
   } else if (view !== 'Impact') {
     const views = tabs[tab].views;

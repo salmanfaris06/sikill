@@ -21,7 +21,7 @@ Explore local sessions and compare task outcomes with and without a skill, direc
 
 | Overview | Skills · Main |
 | :---: | :---: |
-| [![Daily loads and the five most used skills across 168 main sessions](docs/tui/overview.png)](docs/tui/overview.png) | [![Main skills ranked by sessions with seven-day trends](docs/tui/skills.png)](docs/tui/skills.png) |
+| [![Daily loads across 168 main sessions and the Top 15 ranking by unique sessions](docs/tui/overview.png)](docs/tui/overview.png) | [![Main skills ranked by sessions with seven-day trends](docs/tui/skills.png)](docs/tui/skills.png) |
 
 | Skills · Subagents | Skills · Unobserved |
 | :---: | :---: |
@@ -86,7 +86,7 @@ The previews use 30 days of synthetic activity. The diagnostics examples add sev
 
 | Keyboard help | Local agents |
 | :---: | :---: |
-| [![Dashboard views and keyboard shortcuts](docs/tui/help.png)](docs/tui/help.png) | [![Agent load counts across all scanned history](docs/tui/agents.png)](docs/tui/agents.png) |
+| [![Keyboard shortcuts and the Top 15 ranking explained in Help](docs/tui/help.png)](docs/tui/help.png) | [![Agent load counts across all scanned history](docs/tui/agents.png)](docs/tui/agents.png) |
 
 </details>
 
@@ -287,7 +287,7 @@ Use `--agents` to inspect local history before choosing a filter. Repeat `--agen
 
 | Keys | Action |
 | --- | --- |
-| `1` Overview | See daily loads, top five skills, review and unobserved counts, full session duration and estimated cost. |
+| `1` Overview | See daily loads, the top 15 skills by unique main sessions, and review and unobserved counts. |
 | `2` Skills | Switch between Main, Subagents and Unobserved with `Tab`. |
 | `3` Impact | Compare task outcomes. Press `f` to show only skills that need review. |
 | `4` Activity | Switch between Daily, Projects and Sessions. Press `Enter` on a date for hourly activity. |
@@ -300,7 +300,8 @@ Use `--agents` to inspect local history before choosing a filter. Repeat `--agen
 | `w` | Open scan diagnostics from any list. Press `Enter` for the impact and suggested action. |
 | `o` · `c` | With `--inspect`, open the parent folder or copy the selected location's full path. |
 | `r` · `m` | Rescan session logs and the skill inventory or toggle motion. |
-| `?` · `Esc` · `q` | Open help, go back, or quit. |
+| `?` | Open Help for shortcuts, full main session duration and estimated cost. |
+| `Esc` · `q` | Go back or quit. |
 
 Press `f` again to clear the current filter. Switching views or tabs clears the search and the `f` filter, but keeps the period and project.
 

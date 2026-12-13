@@ -1,11 +1,16 @@
 import { Database } from 'bun:sqlite';
 import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { createGunzip, createZstdDecompress } from 'node:zlib';
 import { digest } from './identity';
 import { parseSession } from './parse';
 import { object } from './records';
 import { parseTranscript } from './transcript';
+
+export async function skillHeader(file: string) {
+  if ((await stat(file)).isFile()) return Bun.file(file).slice(0, 16384).text();
+}
 
 async function* lines(file: string, signal?: AbortSignal) {
   const decoder = /\.gz$/i.test(file) ? createGunzip()

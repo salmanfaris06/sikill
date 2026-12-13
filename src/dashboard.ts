@@ -38,7 +38,8 @@ export function displayNames(report: Report): DisplayNames {
   return { project: id => projects.has(id) ? id : projectName(id) };
 }
 
-export type OverviewStats = { review: number; unobserved: Unobserved[]; totals: string };
+export const overviewLimit = 15;
+export type OverviewStats = { review: number; unobserved: Unobserved[] };
 
 export function overviewStats(report: Report): OverviewStats {
   const used = new Set<string>();
@@ -56,12 +57,12 @@ export function overviewStats(report: Report): OverviewStats {
     if (group) group.sources.push(skill);
     else byName.set(skill.name, { name: skill.name, sources: [skill] });
   }
-  return { review, unobserved: [...byName.values()], totals: totals(report) };
+  return { review, unobserved: [...byName.values()] };
 }
 
 export function items(r: Report, view: View, filtered: boolean, unused: Unobserved[]): Item[] {
   switch (view) {
-    case 'Overview': return r.main.slice(0, 5);
+    case 'Overview': return r.main.slice(0, overviewLimit);
     case 'Main': return r.main;
     case 'Subagents': return r.subagents;
     case 'Unobserved': return unused;
@@ -273,7 +274,7 @@ export function helpLines(report: Report, width: number, motion: boolean): Line[
   add(`m motion: ${motion ? 'on' : 'off'} · Use --no-motion to start without animations.`, 'muted');
   add('');
   add('◎ Report scope', 'accent');
-  add('Overview shows daily loads and the top five skills by unique main sessions. Press 2 for the full ranking. Search filters only the current list.');
+  add(`Overview shows daily loads and the top ${overviewLimit} skills by unique main sessions. Press 2 for the full ranking. Search filters only the current list.`);
   add('Last 7d shows daily unique sessions, oldest first. Each skill has its own scale. A dot means zero. Press t for exact counts.');
   add('Unobserved lists each installed skill once. A load from any source, including a subagent, removes that name from the list.');
   add('Skills, Impact and Patterns group sources by name. Press Enter for sources. Each Impact recommendation comes from one source.');

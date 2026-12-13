@@ -40,7 +40,7 @@ async function terminal(get: GetReport = getReport, motion = false, inspection?:
 
 test('navigate the overview, local hours, sessions, projects, trends and help', async () => {
   await using ui = await terminal();
-  const overview = await ui.waitForFrame(text => text.includes('Top 5 · unique sessions'));
+  const overview = await ui.waitForFrame(text => text.includes('Top 15 · unique sessions'));
   expect(overview).toMatch(/1 session.*2 skills.*3 loads.*2 active days/);
   expect(overview).toContain('audit');
   expect(overview).toContain('motion:off');
@@ -246,18 +246,29 @@ test('Overview limits the ranking, not totals or the searchable Skills list', as
   const sample: Snapshot = {
     ...data, sessions: [{
       ...data.sessions[0], durationMs: 65000, cost: 1.5,
-      loads: ['a', 'b', 'c', 'd', 'e', 'z-last'].map(name => ({ name, source: name, at, via: 'read' })),
+      loads: [...'abcdefghijklmno', 'z-last'].map(name => ({ name, source: name, at, via: 'read' })),
     }],
   };
   await using ui = await terminal(async (days, project) => buildReport(sample, days, project, at));
   ui.resize(80, 24);
-  const overview = await ui.waitForFrame(text => text.includes('6 skills'));
-  expect(overview).toContain('0h 1m 5s · Estimated cost: USD 1.50');
-  expect(overview).toContain('1/5');
+  const overview = await ui.waitForFrame(text => text.includes('16 skills'));
+  expect(overview).not.toMatch(/Full main sessions|Estimated cost|USD 1\.50/);
+  expect(overview).toContain('1/15');
   expect(overview).toContain('1 day/bar');
-  expect(overview).toMatch(/5\s+e\s+/);
-  expect(overview).not.toContain('z-last');
-  expect(await ui.frame('2', 'END')).toContain('6/6');
+  for (const [width, height] of [[80, 24], [36, 11]]) {
+    ui.resize(width, height);
+    const last = await ui.frame('HOME', 'END');
+    expect(last).toContain('15/15');
+    expect(last).toMatch(/›\s+15\s+o\s+/);
+    expect(last).not.toContain('z-last');
+    expect(last).toContain('q quit');
+  }
+  ui.resize(120, 40);
+  const full = await ui.frame('HOME');
+  expect(full).toMatch(/›\s+1\s+a\s+/);
+  expect(full).toMatch(/15\s+o\s+/);
+  expect(full).not.toMatch(/Full main sessions|Estimated cost|z-last/);
+  expect(await ui.frame('2', 'END')).toContain('16/16');
   await ui.frame('/');
   await ui.mockInput.typeText('z-last');
   expect(await ui.frame('RETURN', 'RETURN')).toContain('Details · z-last');
@@ -339,7 +350,7 @@ test('nested views wrap in both directions, keep the active selection and expose
     expect(await ui.frame('TAB')).toContain('[Combinations]');
     ui.mockInput.pressTab({ shift: true });
     expect(await ui.frame()).toContain('1/3');
-    expect(await ui.frame('ARROW_RIGHT')).toContain('Top 5');
+    expect(await ui.frame('ARROW_RIGHT')).toContain('Top 15');
     expect(await ui.frame('2', 'ARROW_DOWN')).toContain('2/3');
     expect(await ui.frame('RETURN')).toContain('Details · one');
     expect(await ui.frame('ESCAPE')).toContain('2/3');
@@ -661,7 +672,7 @@ test('pending scans keep scope and controls visible when motion changes or the t
   } finally {
     gate.resolve();
   }
-  const ready = await ui.waitForFrame(text => text.includes('Top 5'));
+  const ready = await ui.waitForFrame(text => text.includes('Top 15'));
   expect(ready).not.toContain('Loading');
   expect(ready).toContain('motion:off');
 });
