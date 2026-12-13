@@ -2,19 +2,19 @@
 
 Reproduce a report without reading personal agent history. The example creates one session, one loaded skill and one installed skill with no loads. It checks both the default OMP import and a named client.
 
+## Try the published CLI
+
+No checkout is needed for the PowerShell examples. Check the [npm or Bun launcher](../README.md#run-with-npm-or-bun) with `npx sikill@latest --help` or `bun x --bun sikill@latest --help`. Unlike `--help`, `--agents` reads local history.
+
+Skip to [Isolate test data](#isolate-test-data). In the PowerShell examples, replace `bun run start` with the launcher you chose, without `--help`. For example, after creating `$inputs`, run `npx sikill@latest @inputs --json`. Keep all three input paths.
+
 ## Set up a checkout
 
-Install [Bun](https://bun.sh/) and Git. For a first checkout, follow the [source instructions](../README.md#quick-start) through `bun install --frozen-lockfile`. Stop before launching the dashboard with default inputs. Run the remaining commands from the repository root.
-
-```sh
-bun run start --help
-```
-
-The help screen should list `--agent`, `--agents`, `--sessions`, `--skills`, `--db` and `--inspect`. Unlike `--help`, `--agents` reads local history. Run it with the isolated inputs below.
+To test local changes, follow [Build from source](../README.md#build-from-source) through `bun run start --help`. Run the remaining commands from the repository root. Use `bun run start` as written so you test the checkout rather than the published package.
 
 ## Isolate test data
 
-On Linux, macOS or Windows, run `bun run build` followed by `bun run smoke` for an automated check. It copies the executable outside the checkout, verifies the license files, compares CLI help, and checks OMP and Warp imports with a temporary SQLite cache. On Linux and macOS it also opens a pseudo-terminal at 80×24 and 36×11, waits for the sample skill and quits. The script removes its sample data on exit.
+**Checkout only:** Run `bun run build` followed by `bun run smoke` for an automated check. It copies the executable outside the checkout, verifies the license files, compares CLI help, and checks OMP and Warp imports with a temporary SQLite cache. On Linux and macOS it also opens a pseudo-terminal at 80×24 and 36×11, waits for the sample skill and quits. The script removes its sample data on exit. To test the packaged launchers, follow the [npm distribution checks](release.md#npm-distribution).
 
 Use PowerShell 7 for the example below. Keep all three paths together: `--sessions` replaces the log tree, `--skills` replaces the default inventory and `--db` selects a separate cache. A missing option can expose personal history or write to your normal cache.
 

@@ -2,11 +2,11 @@
 
 ## [0.3.3](https://www.npmjs.com/package/sikill/v/0.3.3) · 2026-12-13
 
-- Run the dashboard with [npx or Bun](README.md#run-with-npm-or-bun). The package manager installs the native executable for your system. The v0.3.2 downloads remain available. Input formats, cached data and JSON output are unchanged.
+- Run `npx sikill@latest` or `bun x --bun sikill@latest` without a global install. The [npm package](README.md#run-with-npm-or-bun) selects the executable for your system. The [v0.3.2 downloads](README.md#native-downloads) remain available. Input formats, cached data and JSON output are unchanged.
 
 ## [0.3.2](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.2) · 2026-12-13
 
-[Native downloads](README.md#installation) · [Release assets and SHA-256 checksums](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.2)
+[Native downloads](README.md#native-downloads) · [Release assets and SHA-256 checksums](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.2)
 
 - Overview ranks up to 15 skills by unique main sessions. The chart shrinks before the ranking scrolls. Press `2` for the full list or `?` for session duration and estimated cost.
 - Scans batch file checks and cache writes without changing session order. After parsing a transcript, Sikill rechecks later cache hits for changes to the transcript or its journal.
@@ -15,7 +15,7 @@
 
 ## [0.3.1](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.1) · 2026-12-13
 
-[Native downloads](README.md#installation) · [Release assets and SHA-256 checksums](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.1)
+[Native downloads and SHA-256 checksums](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.1)
 
 ### Upgrading from v0.2.0
 

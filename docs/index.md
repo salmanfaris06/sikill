@@ -1,6 +1,10 @@
 # Sikill documentation
 
-[Choose a Linux, macOS or Windows build](../README.md#installation), [build from source](../README.md#build-from-source) or [try synthetic history](development.md) without scanning personal data.
+[Run Sikill with npx or Bun](../README.md#run-with-npm-or-bun) without a checkout. To try it without scanning personal history, follow the [sample data guide](development.md).
+
+- [Install the global command](../README.md#global-install) or [download a standalone executable](../README.md#native-downloads).
+- [Build from source](../README.md#build-from-source) to test local changes.
+- [Troubleshoot installation](../README.md#troubleshooting) or [choose CLI options](../README.md#usage).
 
 ## Read a report
 
@@ -32,7 +36,7 @@
 | Change a terminal view | [Terminal design](../DESIGN.md) |
 | Work as a coding agent | [Repository instructions](../AGENTS.md) |
 | Report a bug, submit a change or review one | [Contribution guide](../CONTRIBUTING.md) |
-| Package and verify native builds | [Release procedure](release.md) and [version history](../CHANGELOG.md) |
+| Package and verify a release | [npm distribution](release.md#npm-distribution), [native builds](release.md#native-builds) and [version history](../CHANGELOG.md) |
 
 ## Research
 

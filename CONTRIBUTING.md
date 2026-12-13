@@ -4,6 +4,8 @@
 
 Search [existing issues](https://github.com/salmanfaris06/sikill/issues) first. If there's no match, [open an issue](https://github.com/salmanfaris06/sikill/issues/new/choose). For a bug, include the smallest synthetic example that reproduces it. For a feature, describe what you need to decide and what the current report misses.
 
+For an installation problem, include the [launch command](README.md#run-with-npm-or-bun), operating system, CPU architecture and Node.js or Bun version. Append `--help` to check startup without scanning history. To compare a published version with local changes, use the [same isolated inputs](docs/development.md#try-the-published-cli) for both.
+
 ## Set up a change
 
 1. Follow the [development guide](docs/development.md) on a branch from `main`. Check [repository constraints](AGENTS.md) before changing data handling.

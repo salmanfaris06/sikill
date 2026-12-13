@@ -2,6 +2,12 @@
 
 Sikill builds one [report](../src/model.ts) for the terminal dashboard and JSON export. To trace a value, start with its `Report` field and follow it back through `Snapshot` to the session or inventory entry that supplied it.
 
+## How the CLI starts
+
+The [npm package](../README.md#run-with-npm-or-bun) contains a [launcher](../scripts/npm-launcher.ts). The package manager installs the matching native executable as an optional dependency. The launcher checks the platform, CPU, Linux C library and package version, then passes the arguments and terminal streams to that executable. It does not scan history.
+
+The [standalone download](../README.md#native-downloads) starts the executable directly. A source checkout runs the same [CLI entry point](../src/cli.ts) with Bun. All three paths use the same input options and report format.
+
 ## From local files to a report
 
 1. The [CLI](../src/cli.ts) selects local history from the [agent registry](../src/agents.ts), the cache and skill directories. `--agent` restricts discovery. `--sessions` replaces it with one directory. Repeated `--skills` options replace the global and working-directory inventory.

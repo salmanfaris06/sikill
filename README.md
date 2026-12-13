@@ -10,14 +10,35 @@
 
 Explore local sessions and compare task outcomes with and without a skill, directly in your terminal.
 
+[![npm version](https://img.shields.io/npm/v/sikill?style=flat-square&logo=npm&labelColor=black)](https://www.npmjs.com/package/sikill)
 [![GitHub release](https://img.shields.io/github/v/release/salmanfaris06/sikill?style=flat-square&logo=github&labelColor=black)](https://github.com/salmanfaris06/sikill/releases)
 [![Bun](https://img.shields.io/badge/runtime-Bun-14151a?style=flat-square&logo=bun)](https://bun.sh/)
 [![OpenTUI](https://img.shields.io/badge/terminal-OpenTUI-20546b?style=flat-square)](https://github.com/anomalyco/opentui)
 [![MIT](https://img.shields.io/badge/license-MIT-287859?style=flat-square)](LICENSE)
 
-[Run with npm or Bun](#run-with-npm-or-bun) · [Quick start](#quick-start) · [Supported agents](#supported-agents) · [Usage](#usage) · [Documentation](docs/index.md)
-
 </div>
+
+## Run with npm or Bun
+
+Open the dashboard with one command. No global install or checkout is required.
+
+**Node.js and npm**
+
+```sh
+npx sikill@latest
+```
+
+**Bun** (no Node.js required)
+
+```sh
+bun x --bun sikill@latest
+```
+
+Sikill reads local agent history and opens **Overview** for the last 30 days. Press `q` to quit. To check the installation without reading history, append `--help`.
+
+[Other installation options](#installation) · [Supported agents](#supported-agents) · [Usage](#usage) · [Documentation](docs/index.md)
+
+## Screenshots
 
 | Overview | Skills · Main |
 | :---: | :---: |
@@ -91,8 +112,6 @@ The previews use 30 days of synthetic activity. The diagnostics examples add sev
 </details>
 
 > [!TIP]
-> **[Linux and macOS builds](#installation)** · [Windows x64 download](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe) · [Release notes and checksums](https://github.com/salmanfaris06/sikill/releases/latest)
->
 > Upgrading from v0.2.0 or earlier? [Update JSON consumers](#upgrading-json-consumers) for the new skill and pattern rows. Use `--agent omp` to keep the history scope of v0.1.0.
 
 ## Overview
@@ -195,7 +214,7 @@ Paths are representative defaults. `App` means the platform's application data d
 
 - [Overview](#overview) · [Supported agents](#supported-agents)
 - [Features](#features)
-- [Installation](#installation) · [Quick start](#quick-start) · [Build from source](#build-from-source)
+- [Run with npm or Bun](#run-with-npm-or-bun) · [Global install](#global-install) · [Native downloads](#native-downloads) · [Build from source](#build-from-source)
 - [Usage](#usage) · [Keyboard shortcuts](#keyboard-shortcuts) · [Impact](#reading-the-impact-tab) · [Scan warnings](#find-a-scan-warning)
 - [CLI and JSON](#cli-and-json) · [JSON migration](#upgrading-json-consumers)
 - [Data sources](#data-sources) · [Shared stores](#shared-stores) · [Local agents and imports](#local-agents-and-imports)
@@ -211,24 +230,15 @@ Paths are representative defaults. `App` means the platform's application data d
 
 ## Installation
 
-### Run with npm or Bun
+The [one-command launchers](#run-with-npm-or-bun) fetch the latest [npm release](https://www.npmjs.com/package/sikill). Keep optional dependencies enabled so your package manager can install the executable for your system.
 
-Open the dashboard from [npm](https://www.npmjs.com/package/sikill) without a global install. Choose one command:
+### Global install
 
-```sh
-npx sikill
-bun x --bun sikill
-```
-
-The first command needs Node.js and npm. The second needs only Bun. With both runtimes installed, you can also use `bunx sikill`. On Windows with Bun 1.4.4, prefer `bun x` because `bunx` can hang on first install.
-
-Add options after the package name, for example `npx sikill --agent codex --json` or `bun x --bun sikill --help`. Use `--help` to check the installation without scanning local history.
-
-To keep the `sikill` command on your PATH, use `npm install -g sikill` or `bun add -g sikill`. The launcher uses Node.js by default. Keep optional dependencies enabled so the package manager can install the native executable for your system.
+To run `sikill` from any directory, use `npm install -g sikill@latest` or `bun add -g sikill@latest`. Check that your global bin directory is on `PATH`, then run `sikill --help`. The launcher uses Node.js by default. If you only have Bun, use the [Bun command above](#run-with-npm-or-bun).
 
 ### Native downloads
 
-Download the file for your operating system and processor. Compare its SHA-256 with the [v0.3.2 release notes](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.2). Linux and macOS archives include license notices. Windows has a [separate license ZIP](https://github.com/salmanfaris06/sikill/releases/download/v0.3.2/sikill-licenses.zip).
+To run without Node.js or Bun, download the standalone executable for your system. These GitHub downloads are **v0.3.2**, separate from the npm release. Compare the file's SHA-256 with the [release notes](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.2). Linux and macOS archives include license notices. Windows has a [separate license ZIP](https://github.com/salmanfaris06/sikill/releases/download/v0.3.2/sikill-licenses.zip).
 
 | System | x64 (Intel or AMD) | ARM64 |
 | --- | --- | --- |
@@ -256,20 +266,18 @@ The executable runs without Bun. macOS builds use an ad hoc signature, not Apple
 .\sikill.exe
 ```
 
-**From source:** Install [Bun](https://bun.sh/) and Git, then run:
+### Build from source
+
+Install [Bun](https://bun.sh/) and Git on the target system. CI uses Bun 1.4.4. On Alpine, use the musl build of Bun. Install dependencies on that system rather than copying `node_modules` from another machine.
 
 ```sh
 git clone https://github.com/salmanfaris06/sikill.git
 cd sikill
 bun install --frozen-lockfile
-bun run start
+bun run start --help
 ```
 
-Sikill opens **Overview** with the last 30 days across all projects. Use a terminal at least 36 columns wide and 11 rows high. At 80×24 you can see the chart and ranking together when there's activity.
-
-### Build from source
-
-Run these commands in the checkout on the target system. Use a native Bun installation (CI uses 1.4.4). On Alpine, use the musl build of Bun. Install dependencies on that system rather than copying `node_modules` from another machine.
+Run `bun run start` to open the dashboard from the checkout. To build and test a standalone executable instead, run:
 
 ```sh
 bun run build
@@ -282,14 +290,16 @@ Keep `dist/LICENSE` and `dist/licenses/` with the executable when distributing i
 
 ## Usage
 
-For a standalone build, replace `bun run start` with `./sikill` on Linux or macOS, or `.\sikill.exe` in PowerShell.
+Use an interactive terminal at least 36 columns wide and 11 rows high. At 80×24 you can see the chart and ranking together when there's activity.
+
+Put options after the package name. With Bun, replace `npx sikill@latest` with `bun x --bun sikill@latest`. For a [global install](#global-install), use `sikill`. For a [native download](#quick-start), use `./sikill` or `.\sikill.exe`.
 
 ```sh
-bun run start --agents
-bun run start --agent claude,codex
-bun run start --agent omp --no-motion
-bun run start --inspect
-bun run start --agent claude --agent codex --json
+npx sikill@latest --agents
+npx sikill@latest --agent claude,codex
+npx sikill@latest --agent omp --no-motion
+npx sikill@latest --inspect
+npx sikill@latest --agent claude --agent codex --json
 ```
 
 Use `--agents` to inspect local history before choosing a filter. Repeat `--agent` or separate IDs with commas. To keep the previous OMP-only history scope, use `--agent omp`.
@@ -336,7 +346,7 @@ See [how Sikill counts activity](docs/metrics.md) for routine skills, pairs, and
 
 Press `w` from any list. [Scan diagnostics](docs/tui/warnings.png) groups warnings by agent and issue. **Skills** marks inventory problems. Warnings cover all projects and periods. [Incomplete sessions](docs/metrics.md#data-gaps) count only sessions with matching loads in the current view.
 
-1. To see filenames, start `sikill --inspect` in a terminal. Keep your usual input options. Without `--inspect`, `Enter` shows only the problem, impact and suggested action.
+1. To see filenames, add `--inspect` to your [launch command](#usage). Keep your usual input options. Without `--inspect`, `Enter` shows only the problem, impact and suggested action.
 2. Press `w`, select a warning and press `Enter` for [affected locations](docs/tui/locations.png). Several rejected records can share one database. If a directory was unreadable, the directory itself appears.
 3. Select a location and press `Enter` for [details](docs/tui/warning-details.png). Press `o` to open its parent folder or `c` to copy the full path. Check the original export or a backup before changing any history.
 4. After a fix, press `r`. A resolved location disappears. `Esc` goes back one level. Sikill never edits the source files.
@@ -383,7 +393,7 @@ Read [scan diagnostics](docs/metrics.md#data-gaps) in `diagnostics[]`. A clean s
 
 For a project's local inventory, start Sikill in that project's directory. Changing the project filter doesn't scan another directory. Use `--skills` to choose the inventory explicitly.
 
-To inspect the evidence without opening the dashboard, run `bun run start --agents --json`. It returns an array. A regular report includes that array as `agents`. The [agent totals](docs/metrics.md#agent-status) cover the **whole scan**, including subagents, while the chart covers main sessions in the selected period.
+To inspect the evidence without opening the dashboard, run `npx sikill@latest --agents --json`. It returns an array. A regular report includes that array as `agents`. The [agent totals](docs/metrics.md#agent-status) cover the **whole scan**, including subagents, while the chart covers main sessions in the selected period.
 
 ### Upgrading JSON consumers
 
@@ -422,7 +432,7 @@ The [source registry](src/agents.ts) lists platform paths and overrides. On Wind
 To import local history for any agent, put one transcript per file in a separate directory and run, for example:
 
 ```sh
-bun run start --agent warp --sessions ./exports --skills ./skills --db ./stats.sqlite --json
+npx sikill@latest --agent warp --sessions ./exports --skills ./skills --db ./stats.sqlite --json
 ```
 
 Without `--agent`, `--sessions` reads only OMP `.jsonl` files. With one `--agent ID`, Sikill assigns the import to that ID, even if the transcript names another provider. Named imports accept these formats:
@@ -445,6 +455,8 @@ Use **All time** in the terminal if these dates fall outside the 30-day JSON win
 
 | Symptom | What to check |
 | --- | --- |
+| Bun reports `Script not found` or `bunx` hangs on Windows | Use `bun x --bun sikill@latest --help`. The `x` tells Bun to fetch the package. `--bun` runs the launcher without Node.js. |
+| Sikill reports a missing platform package | Enable optional dependencies and reinstall. If a new release still returns a registry `404`, retry after the package is available or use a [native download](#native-downloads). |
 | Empty chart | Press `d` and select **All time**. Press `?` then `End` to see local agent data. Press `Esc`, `2`, then `Tab` for subagent activity. |
 | A warning persists after filtering | [Locate the affected file](#find-a-scan-warning). Filters do not change scan warnings. Press `r` after correcting the problem. |
 | Sikill rejects the file passed to `--db` | Leave that file intact. Choose a new cache filename outside the import directory and rerun the scan. See [cache recovery](docs/architecture.md#cache-and-refresh). |
