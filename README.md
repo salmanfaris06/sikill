@@ -93,7 +93,7 @@ The previews use 30 days of synthetic activity. The diagnostics examples add sev
 > [!TIP]
 > **[Linux and macOS builds](#installation)** · [Windows x64 download](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe) · [Release notes and checksums](https://github.com/salmanfaris06/sikill/releases/latest)
 >
-> Upgrading to v0.3.1? [Update JSON consumers](#upgrading-json-consumers) for the new skill and pattern rows. Use `--agent omp` to keep the history scope of v0.1.0.
+> Upgrading from v0.2.0 or earlier? [Update JSON consumers](#upgrading-json-consumers) for the new skill and pattern rows. Use `--agent omp` to keep the history scope of v0.1.0.
 
 ## Overview
 
@@ -211,14 +211,14 @@ Paths are representative defaults. `App` means the platform's application data d
 
 ## Installation
 
-Download the file for your operating system and processor. Compare its SHA-256 with the [v0.3.1 release notes](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.1). Linux and macOS archives include license notices. Windows has a [separate license ZIP](https://github.com/salmanfaris06/sikill/releases/download/v0.3.1/sikill-licenses.zip).
+Download the file for your operating system and processor. Compare its SHA-256 with the [v0.3.2 release notes](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.2). Linux and macOS archives include license notices. Windows has a [separate license ZIP](https://github.com/salmanfaris06/sikill/releases/download/v0.3.2/sikill-licenses.zip).
 
 | System | x64 (Intel or AMD) | ARM64 |
 | --- | --- | --- |
-| Linux with glibc (Ubuntu, Debian, Fedora) | [x64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.1/sikill-linux-x64-gnu.tar.gz) | [ARM64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.1/sikill-linux-arm64-gnu.tar.gz) |
-| Linux with musl (Alpine) | [x64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.1/sikill-linux-x64-musl.tar.gz) | [ARM64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.1/sikill-linux-arm64-musl.tar.gz) |
-| macOS | [Intel .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.1/sikill-macos-x64.tar.gz) | [Apple Silicon .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.1/sikill-macos-arm64.tar.gz) |
-| Windows | [sikill.exe](https://github.com/salmanfaris06/sikill/releases/download/v0.3.1/sikill.exe) | Not tested |
+| Linux with glibc (Ubuntu, Debian, Fedora) | [x64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.2/sikill-linux-x64-gnu.tar.gz) | [ARM64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.2/sikill-linux-arm64-gnu.tar.gz) |
+| Linux with musl (Alpine) | [x64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.2/sikill-linux-x64-musl.tar.gz) | [ARM64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.2/sikill-linux-arm64-musl.tar.gz) |
+| macOS | [Intel .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.2/sikill-macos-x64.tar.gz) | [Apple Silicon .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.2/sikill-macos-arm64.tar.gz) |
+| Windows | [sikill.exe](https://github.com/salmanfaris06/sikill/releases/download/v0.3.2/sikill.exe) | Not tested |
 
 ### Quick start
 
@@ -370,9 +370,9 @@ To inspect the evidence without opening the dashboard, run `bun run start --agen
 
 ### Upgrading JSON consumers
 
-Version 0.3.1 groups skills by name. Update consumers that treated a row as one installation.
+Since v0.3.1, Sikill groups skills by name. Update consumers that treated a row as one installation.
 
-| Previous lookup | v0.3.1 lookup |
+| Previous lookup | v0.3.1 and later |
 | --- | --- |
 | `main[].source`, `subagents[].source` | Iterate `sources[]` on the row. Each installation has `source`, `sessions` and `loads`. |
 | `main[].comparisons`, `main[].impact.exploratory` | Read `comparisons` and `exploratory` under `main[].sources[]`. |

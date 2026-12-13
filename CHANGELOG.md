@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.2](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.2) · 2026-12-13
+
+[Native downloads](README.md#installation) · [Release assets and SHA-256 checksums](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.2)
+
+- Overview ranks up to 15 skills by unique main sessions. The chart shrinks before the ranking scrolls. Press `2` for the full list or `?` for session duration and estimated cost.
+- Scans batch file checks and cache writes without changing session order. After parsing a transcript, Sikill rechecks later cache hits for changes to the transcript or its journal.
+- Aliases in the same batch share one skill header read. Cancelling during the final inventory batch stops the scan before it creates a cache.
+- Upgrading from v0.3.1 requires no cache rebuild or JSON migration. Accepted input formats are unchanged.
+
 ## [0.3.1](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.1) · 2026-12-13
 
 [Native downloads](README.md#installation) · [Release assets and SHA-256 checksums](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.1)
