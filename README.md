@@ -34,7 +34,15 @@ npx sikill@latest
 bun x --bun sikill@latest
 ```
 
-Sikill reads local agent history and opens **Overview** for the last 30 days. Press `q` to quit. To check the installation without reading history, append `--help`.
+Sikill reads local agent history and opens **Overview** for the last 30 days. Press `q` to quit.
+
+To check the installation without reading history, run the command for your package manager:
+
+```sh
+npx sikill@latest --help
+# or
+bun x --bun sikill@latest --help
+```
 
 [Other installation options](#installation) · [Supported agents](#supported-agents) · [Usage](#usage) · [Documentation](docs/index.md)
 
