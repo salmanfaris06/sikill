@@ -30,6 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
@@ -37,6 +38,11 @@ jobs:
       - name: Prepare a patch from the published launcher
         id: prepare
         run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]] && [[ $(git show HEAD^:package.json | jq -r .version) != "$(jq -r .version package.json)" ]]; then
+            echo 'The native release includes these download links. Skip the README patch.'
+            exit 0
+          fi
           archive=$(node scripts/npm-readme.ts prepare)
           if [[ -z "$archive" ]]; then
             echo 'README already matches npm. No release needed.'

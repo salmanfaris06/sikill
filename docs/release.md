@@ -1,10 +1,26 @@
 # Verify native builds and publish a release
 
-Building locally does not authorize a tag, a push or publication. A maintainer must authorize each remote operation. Pushing a change to the root `README.md` on `main` triggers [automatic npm README publishing](#automatic-npm-readme-publishing).
+Building locally does not authorize a tag, a push or publication. Merge the [release PR](#release-pull-requests) to authorize the GitHub Release and request npm deployment. A reviewer must approve the npm deployment separately. For README-only changes, see [automatic npm README publishing](#automatic-npm-readme-publishing).
+
+## Release pull requests
+
+Before the first release, enable **Allow GitHub Actions to create and approve pull requests** under **Settings → Actions → General**. Keep the default token read-only. The workflow creates PRs but never approves or merges them. Configure the [npm environment and publishers](#npm-distribution) before merging a release PR.
+
+1. Merge application changes into `main` through normal PRs. Use a Conventional Commit subject for the squash commit or PR title. `feat:` advances the minor version. `!` before the colon or a `BREAKING CHANGE:` footer advances the major version, even before 1.0. Other application changes, including `fix:`, advance the patch. The largest change wins. Add compatibility or rescan instructions under `## Unreleased` at the top of the [changelog](../CHANGELOG.md). If present, these notes replace the generated commit list.
+2. After a successful **Native builds** or **Sync npm README** run on `main`, [Prepare release PR](../.github/workflows/release-pr.yml) compares `main` with the tag for the version in `package.json`. Changes to `src/`, runtime dependencies, `bun.lock`, the build, notices, package builder or npm launcher qualify. Documentation, tests and CI alone do not start a release. Any lockfile change counts because it can change transitive dependencies.
+3. The workflow opens or refreshes one PR from `automation/release`. It bumps the higher of the tagged version and `sikill@latest`, dates the changelog and updates all eight README downloads. For example, a fix after native `0.3.3` and launcher `0.3.5` produces `0.3.6`. Do not edit this bot branch. Correct the source on `main` and let the workflow refresh the PR. If the application changes are reverted, it closes the obsolete PR.
+4. Select **Approve workflows to run** on the bot PR when prompted. Review the version, compatibility notes and downloads. Wait for all seven required checks. **Merge only when ready to publish.** The release PR includes README changes. The native launcher carries those changes, so the README workflow skips its separate patch.
+5. After all seven builds pass again on the merge commit, **Native builds** checks the merged PR, version and changed files. It verifies archive digests, creates a new tag at that commit and publishes eight GitHub downloads with SHA-256 hashes. It downloads the files again and checks the latest Windows executable. Only then does it start a tag run for npm using the same build artifacts. Review this deployment before approving it.
+
+### Recover a stopped release
+
+- If no proposal appeared, check the last workflow run and the tag for `package.json`. Run **Prepare release PR** manually on `main` to refresh the proposal. A missing tag can mean the previous release is still building.
+- If a build failed before tagging, fix the cause and rerun the failed jobs for the approved revision. Never move a tag. If a tag or draft already exists, check its commit and artifacts before completing the [manual publication checks](#publish-and-verify). Do not rerun publication to overwrite an existing release.
+- If GitHub succeeded but npm stopped, keep the GitHub release. Check all eight package versions first. If none were published, correct the protection rules or publisher settings, then retry the failed tag run. If only some were published, stop and reconcile their hashes before deciding on a new version. Do not republish a version.
 
 ## Native builds
 
-The [Native builds workflow](../.github/workflows/native.yml) runs on pushes, pull requests and manual dispatches. Each job installs from the frozen lockfile and runs the type check, tests, build and [isolated smoke check](development.md#isolate-test-data) on the target architecture. The musl jobs run inside Alpine. The macOS jobs apply and verify an ad hoc signature. The build jobs have read-only repository access. Only an explicit [native npm release](#npm-distribution) can publish all eight packages.
+The [Native builds workflow](../.github/workflows/native.yml) runs on pushes, pull requests and manual dispatches. Each build installs from the frozen lockfile and runs the type check, tests, build and [isolated smoke check](development.md#isolate-test-data) on the target architecture. The musl jobs run inside Alpine. The macOS jobs apply and verify an ad hoc signature. The build jobs have read-only repository access. The automatic npm dispatch reuses the verified build instead of recompiling.
 
 For a local check, follow [Build from source](../README.md#build-from-source). Use a clean checkout for each target. When preparing a release:
 
@@ -21,14 +37,14 @@ After `bun run build` and `bun run smoke`, use Node.js 24 with npm and Bun to ru
 
 1. Confirm publishing access to `sikill` and the seven `@salmanfarisy/sikill-*` packages. Run `npm view sikill@latest version` before choosing a stable version for `package.json`. The new version must be higher than the published launcher, including README patches. Never reuse an existing Git tag.
 2. Inspect the eight `npm-*` artifacts from one successful native run at the approved tag. Read each manifest with `tar -xOf FILE.tgz package/package.json`. Check the version, package names, platform restrictions, executable permissions and license notices.
-3. Protect the GitHub `npm` environment with required reviewers and restrict deployments to release tags. In the npm settings for **each** package, configure a [GitHub trusted publisher](https://docs.npmjs.com/trusted-publishers/) for `salmanfaris06/sikill`, workflow `native.yml`, environment `npm`. Allow direct `npm publish`. No npm token is needed.
-4. For an approved release, manually run **Native builds** on the matching `vX.Y.Z` tag and select **Publish all eight packages**. Verify the commit and all seven jobs before approving the environment. Pushes and pull requests cannot publish. The workflow checks the complete set and publishes the launcher last.
+3. Create the GitHub `npm` environment with at least one required reviewer. Under **Selected branches and tags**, add exactly one rule: **Tag** `v*`. The workflow checks both protections before requesting deployment. In the npm settings for **each** package, configure a [GitHub trusted publisher](https://docs.npmjs.com/trusted-publishers/) for `salmanfaris06/sikill`, workflow `native.yml`, environment `npm`. Allow direct `npm publish`. No npm token is needed.
+4. The GitHub Release starts **Native builds** on the matching `vX.Y.Z` tag. Verify the source run, commit and all seven jobs before approving the environment. For authorized manual recovery, select **Publish all eight packages** on that tag. Supply the original `main` run ID to reuse its artifacts within 14 days. Leave it empty only for an approved rebuild. The workflow checks the complete set and publishes the launcher last.
 5. Verify the version, `latest` tag and provenance of each package. Compare the SHA-512 of each downloaded tarball with the corresponding CI artifact. Registry metadata can appear before the tarball is downloadable. If a download returns `404`, check the exact version and retry the download before treating the package as missing. Never republish an existing version.
 6. In empty directories with fresh caches, run `npx sikill@latest --help` and `bun x --bun sikill@latest --help`. Compare both outputs with `bun run start --help` from the release checkout. Run the [sample import](development.md#try-the-published-cli) with each launcher. GitHub Releases remain a separate operation.
 
 ## Automatic npm README publishing
 
-The [README workflow](../.github/workflows/npm-readme.yml) runs when the root `README.md` changes on `main`. It compares the file with the published `sikill` README and skips identical content. A changed README requires a new npm version. The workflow increments the launcher's patch version and keeps the published executable dependencies, launcher code and license. It does not change Git versions or tags.
+The [README workflow](../.github/workflows/npm-readme.yml) runs when the root `README.md` changes on `main`. It skips native version bumps and identical content. For other changes it increments the launcher's patch version and keeps the published executable dependencies, launcher code and license. It does not change Git versions or tags.
 
 Both npm workflows share the `npm-publish` queue. If the next patch is already published or reserved by `package.json`, the README workflow stops. Finish the native release first, then run **Sync npm README** on `main` if the registry still differs. A native release must use a higher version than `sikill@latest`.
 
@@ -39,6 +55,8 @@ Both npm workflows share the `npm-publish` queue. If the next patch is already p
 3. To preview a change, run **Sync npm README** manually on `main` with **dry_run** enabled. Clear it to publish a pending difference. The workflow checks the published SHA-512 before packaging and verifies the new README, `latest` and downloaded tarball after publication. If verification times out, check the registry before starting another run.
 
 ## Windows release assets
+
+The following procedure is for manual verification or authorized recovery. For a normal release, use the [release PR](#release-pull-requests).
 
 Keep the Windows executable and license ZIP available under their original names so existing download links keep working.
 
