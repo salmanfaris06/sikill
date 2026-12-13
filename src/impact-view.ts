@@ -1,11 +1,14 @@
 import type { Comparison, Counts, Exploratory, Indicator, OutcomeSummary, Row, SkillImpact, TaskMetrics } from './model';
-import { amount, cell, clip, indicators, kinds, points, skillCells, skillList, source, wrap, type Line } from './view';
+import { amount, cell, clip, indicators, kinds, line, meter, points, skillCells, skillList, source, wrap, type Line, type Tone } from './view';
 
 const actions = {
   insufficient: 'Gather evidence', retain: 'Keep for now',
   review: 'Review', improve: 'Prioritize fixes',
 };
 const actionIcons = { insufficient: '○', retain: '✓', review: '!', improve: '↑' };
+const actionTones = {
+  insufficient: 'muted', retain: 'read', review: 'warning', improve: 'warning',
+} satisfies Record<SkillImpact['recommendation'], Tone>;
 const shortActions = {
   insufficient: 'Gather', retain: 'Keep', review: 'Review', improve: 'Fix',
 };
@@ -24,7 +27,7 @@ function percent(part: number, total: number): string {
   return `${value}%`;
 }
 
-export function impactLine(width: number, row?: Row, duplicate = false): string {
+export function impactLine(width: number, row?: Row, duplicate = false): Line {
   const data = row?.impact;
   const full = width >= 56;
   const originWidth = width >= 86 ? Math.min(32, Math.floor(width / 4)) : 0;
@@ -33,10 +36,17 @@ export function impactLine(width: number, row?: Row, duplicate = false): string 
   const label = data ? `${actionIcons[data.recommendation]} ${(full ? actions : shortActions)[data.recommendation]}`
     : row ? '—' : full ? 'Recommendation' : 'Action';
   const action = cell(label, full ? 18 : 9);
-  const countWidth = Math.min(width - action.length - originWidth - 12, Math.max(full ? 14 : 9, count.length));
-  const size = width - originWidth - action.length - countWidth - 7;
+  const barWidth = width >= 68 ? 10 : 0;
+  const countWidth = Math.min(width - action.length - originWidth - barWidth - 12, Math.max(full ? 14 : 9, count.length));
+  const size = width - originWidth - action.length - countWidth - 7 - barWidth;
   const name = skillCells(row, duplicate, size, originWidth ? originWidth - 1 : 0);
-  return `${name} ${clip(count, countWidth).padStart(countWidth)} ${rate.padStart(4)} ${action}`;
+  const bar = !barWidth ? [] : row ? meter(data?.observed ?? 0, data?.tasks ?? 0, barWidth, 'highlight')
+    : [{ text: cell('Coverage', barWidth) }];
+  return line([
+    { text: name + ' ' }, ...bar,
+    { text: `${clip(count, countWidth).padStart(countWidth)} ${rate.padStart(4)} ` },
+    { text: action, tone: data ? actionTones[data.recommendation] : undefined },
+  ]);
 }
 
 function result({ bad, known }: Counts): string {

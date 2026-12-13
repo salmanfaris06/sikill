@@ -9,7 +9,7 @@
 | Where does Sikill look for my agent? | [Agent IDs and local stores](../README.md#supported-agents) and [shared stores](../README.md#shared-stores) |
 | Why is an agent listed without any loads? | [Agent status](metrics.md#agent-status) and [data gaps](metrics.md#data-gaps) |
 | How do I import a transcript without scanning other history? | [Local agents and imports](../README.md#local-agents-and-imports) |
-| Which keys open the calendar, filters or a skill's history? | [Keyboard shortcuts](../README.md#keyboard-shortcuts) |
+| Which keys open Daily, filters or a skill's history? | [Keyboard shortcuts](../README.md#keyboard-shortcuts) |
 | How do a load, a session and a task differ? | [Sikill vocabulary](../CONTEXT.md) |
 | Why do the chart, ranking and Unobserved list show different counts? | [Counting rules](metrics.md) |
 | Does a higher percentage mean a skill helped? | [Reading Impact](../README.md#reading-the-impact-tab) and [recommendations](metrics.md#recommendations) |

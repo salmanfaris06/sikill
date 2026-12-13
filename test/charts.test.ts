@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { overviewChart, statsLines } from '../src/charts';
+import { overviewChart } from '../src/charts';
 import type { Activity, ActivityDay } from '../src/model';
 import type { Line } from '../src/view';
 
@@ -8,11 +8,11 @@ const empty: Activity = {
   daily: [], projects: [], sessions: [],
 };
 
-function day(index: number, read = 0, command = 0, autoload = 0, unknown = 0, hour = 0): ActivityDay {
+function day(index: number, read = 0, command = 0, autoload = 0, unknown = 0): ActivityDay {
   const date = new Date(Date.UTC(2024, 0, index + 1)).toISOString().slice(0, 10);
   const loads = read + command + autoload + unknown;
   const hours = Array<number>(24).fill(0);
-  hours[hour] = loads;
+  hours[0] = loads;
   return { date, loads, sessions: loads ? 1 : 0, via: { read, command, autoload, unknown }, hours, skills: [] };
 }
 
@@ -24,17 +24,13 @@ function render(lines: Line[], width: number) {
   return lines.map(l => l.text).join('\n');
 }
 
-test('empty periods show neither bars nor a spurious peak hour', () => {
+test('empty periods show no bars', () => {
   for (const daily of [[], [day(0), day(1)]]) {
     const a = { ...empty, daily };
     const chart = overviewChart(a, 40, 5);
     expect(chart).toHaveLength(5);
     expect(render(chart, 40)).toContain('Total 0');
     expect(chart.some(l => l.text.includes('No skill loads'))).toBe(true);
-    const stats = render(statsLines(a, 34), 34);
-    expect(stats).toContain('Peak hour: —');
-    expect(stats).not.toMatch(/NaN|Infinity/);
-    expect(stats.match(/\d\d:00\s+0/g)).toHaveLength(24);
   }
 });
 
@@ -69,41 +65,31 @@ test('intervals group adjacent days and include the final partial interval', () 
   expect(text).toMatch(/Reads 90\s+▓ Commands 1\s+░ Other 0\s+Total 91/);
 });
 
-test('calendar places days in local weeks and sums hourly loads', () => {
-  const daily = [day(6, 1, 0, 0, 0, 23), day(7, 2), day(8), day(9, 3, 0, 0, 0, 23)];
-  const a = { ...empty, daily, total: 6, activeDays: 3, streak: 1, longest: 2, peakHour: 23 };
-  for (const width of [34, 80, 120]) {
-    const text = render(statsLines(a, width), width);
-    expect(text).toContain('Active days: 3/4');
-    expect(text).toContain('Current streak: 1');
-    expect(text).toContain('Longest: 2 days');
-    expect(text).toContain('2024-01-07 – 2024-01-10');
-    expect(text).toMatch(/^Sun  ▒/m);
-    expect(text).toMatch(/^Mon +▓/m);
-    expect(text).toMatch(/^Tue +·/m);
-    expect(text).toMatch(/^Wed +█/m);
-    expect(text).toContain('Peak hour: 23:00 (4)');
-    expect(text).toMatch(/00:00\s+2 █/);
-    expect(text).toMatch(/23:00\s+4 █/);
+test('the side panel shows the full load mix independently of chart aggregation', () => {
+  const daily = Array.from({ length: 90 }, (_, i) => day(i, 1, 2, 1, 1));
+  const a = { ...empty, daily, total: 450, peakHour: 0, streak: 1, longest: 14 };
+  for (const height of [5, 6, 7, 8, 13]) {
+    const lines = overviewChart(a, 76, height, true);
+    const text = render(lines, 76);
+    expect(lines).toHaveLength(height);
+    expect(text).toContain('3 days/bar');
+    expect(text).toMatch(/█ Reads +90/);
+    expect(text).toMatch(/▓ Commands +180/);
+    expect(text).toMatch(/░ Other +180/);
+    expect(text).toContain('00:00');
+    if (height >= 6) expect(text).toMatch(/Current streak +1 day$/m);
+    if (height >= 8) expect(text).toMatch(/Longest streak +14 days/);
   }
 });
 
-test('long calendars preserve every week, leap day and the last day', () => {
+test('long periods include the leap day and the final day in the overview', () => {
   const daily = Array.from({ length: 731 }, (_, i) => day(i, i === 59 || i === 730 ? 125000 : 0));
-  const a = { ...empty, daily, total: 250000, activeDays: 2, streak: 1, longest: 1, peakHour: 0 };
-  for (const width of [34, 80, 120]) {
-    const text = render(statsLines(a, width), width);
-    expect(text).toContain('2024-01-01');
-    expect(text).toContain('2025-12-31');
-    const cells = text.split('\n').filter(l => /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /.test(l)).join('');
-    expect(cells.match(/·/g)).toHaveLength(729);
-    expect(cells.match(/█/g)).toHaveLength(2);
-    expect(text).toContain('Peak hour: 00:00 (250000)');
+  const a = { ...empty, daily, total: 250000 };
+  for (const width of [40, 80, 120]) {
     for (const height of [5, 12]) {
-      const w = Math.max(40, width);
-      const chart = overviewChart(a, w, height);
+      const chart = overviewChart(a, width, height);
       expect(chart).toHaveLength(height);
-      expect(render(chart, w)).toContain('Total 250000');
+      expect(render(chart, width)).toMatch(/Reads 250000[\s\S]*Total 250000/);
     }
   }
 });

@@ -25,9 +25,12 @@ const help = `Sikill · Local skill usage and task outcomes
   --no-motion     Disable the loading spinner and chart transitions.
   -h, --help      Show this help.
 
-Dashboard: o overview · i impact · 1 ranking · 2 subagents · 3 unobserved
-           4 needs review · 5 pairs · 6 non-routine pairs · 7 combinations
-           8 daily/hourly · 9 projects · s sessions · a stats
+Dashboard: 1 Overview · 2 Skills · 3 Impact · 4 Activity · 5 Patterns
+           ← → switch tabs · Tab / Shift+Tab switch views
+           Skills: Main / Subagents / Unobserved
+           Activity: Daily (Enter for hours) / Projects / Sessions
+           Patterns: Pairs / Combinations
+           f toggle Needs review in Impact or exclude routine skills in Pairs
            d period · p project · / search · Enter details · t trend
            Esc back · r refresh · m motion · ? help · q quit`;
 

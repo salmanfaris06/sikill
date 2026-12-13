@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Row } from '../src/model';
-import { details, tableLine, trend } from '../src/view';
+import { details, patternLine, tableLine, trend } from '../src/view';
 
 const row: Row = {
   name: 'review', source: '?', category: null, sessions: 2, shared: 1, loads: 3, unassessed: 1,
@@ -26,7 +26,7 @@ test('groups without measured outcomes show no difference or review flag', () =>
 
 test('wide names and control characters do not shift the session count', () => {
   const entry = { ...row, name: '\x1b[2J\n\t' + '文'.repeat(40) };
-  const line = tableLine(32, 0, entry, 1);
+  const { text: line } = tableLine(32, 'Main', entry, 1);
   expect(line).not.toMatch(/[\x1b\n\t]/);
   expect(Bun.stringWidth(line)).toBe(32);
   expect(line.endsWith('2')).toBe(true);
@@ -36,8 +36,8 @@ test('trends preserve empty days and period boundaries without summing sessions 
   const period = [{ date: '2026-04-09' }, { date: '2026-04-13' }];
   const days = trend(row, 34, period).map(line => line.text.trim().split(/\s+/).slice(0, 2));
   expect(days).toEqual([['2026-04-13', '0'], ['2026-04-12', '1'], ['2026-04-11', '0'], ['2026-04-10', '2'], ['2026-04-09', '0']]);
-  expect(tableLine(76, 0, { ...row, name: 'emil-design-system-review' }, 1)).toContain('emil-design-system-review');
-  expect(tableLine(32, 0, row, 1).trimEnd().endsWith('2')).toBe(true);
+  expect(tableLine(76, 'Main', { ...row, name: 'emil-design-system-review' }, 1).text).toContain('emil-design-system-review');
+  expect(tableLine(32, 'Main', row, 1).text.trimEnd().endsWith('2')).toBe(true);
 });
 
 test('similar matches explain routine differences and pairs show sources and counts', () => {
@@ -52,7 +52,8 @@ test('similar matches explain routine differences and pairs show sources and cou
   expect(text).toContain('Comparison skills: a (global)');
   expect(text).toContain('Companion skills: a (global) + b (local#abc123)');
   const combo = { skills, refs: ['s1'], tasks: 3, hasRoutine: false };
-  expect(tableLine(40, 4, combo, 1)).toMatch(/a \+ b\s+3\s+1$/);
+  expect(patternLine(40, 'Pairs', s => s.name, combo, 1).text).toMatch(/a \+ b\s+3\s+1$/);
+  expect(patternLine(76, 'Pairs', s => s.name, combo, 1).text).toMatch(/—\s+—\s+3\s+1$/);
   expect(details(combo, false, 60).map(l => l.text)).toContain('b · local#abc123');
   expect(skills[1].source).toBe('lokal#abc123');
 });

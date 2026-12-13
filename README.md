@@ -19,9 +19,68 @@ Explore local sessions and compare task outcomes with and without a skill, direc
 
 </div>
 
-| Overview · 30 days of synthetic activity |
-| :---: |
-| [![Sikill terminal showing 224 loads in 121 sessions and six skills ranked by unique sessions](docs/overview.png)](docs/overview.png) |
+| Overview | Skills · Main |
+| :---: | :---: |
+| [![Daily loads and the five most used skills across 168 main sessions](docs/tui/overview.png)](docs/tui/overview.png) | [![Main skills ranked by sessions with seven-day trends](docs/tui/skills.png)](docs/tui/skills.png) |
+
+| Skills · Subagents | Skills · Unobserved |
+| :---: | :---: |
+| [![Skills loaded in subagent sessions](docs/tui/subagents.png)](docs/tui/subagents.png) | [![Installed skills with no recorded loads in the selected period](docs/tui/unobserved.png)](docs/tui/unobserved.png) |
+
+| Impact | Impact · Task outcomes |
+| :---: | :---: |
+| [![Evidence coverage and recommendations for each skill](docs/tui/impact.png)](docs/tui/impact.png) | [![Observed and unknown outcomes for tasks that loaded tdd](docs/tui/impact-details.png)](docs/tui/impact-details.png) |
+
+| Activity · Daily | Activity · Hourly |
+| :---: | :---: |
+| [![Daily loads by hour and load method](docs/tui/daily.png)](docs/tui/daily.png) | [![Local hourly load counts for one day](docs/tui/hourly.png)](docs/tui/hourly.png) |
+
+| Activity · Projects | Activity · Sessions |
+| :---: | :---: |
+| [![Projects ranked by loads with their most used skill](docs/tui/projects.png)](docs/tui/projects.png) | [![Recent sessions with project names and loaded skills](docs/tui/sessions.png)](docs/tui/sessions.png) |
+
+| Patterns · Pairs | Patterns · Combinations |
+| :---: | :---: |
+| [![Pairs of skills loaded in the same task](docs/tui/pairs.png)](docs/tui/pairs.png) | [![Full sets of skills loaded together, ranked by task count](docs/tui/combinations.png)](docs/tui/combinations.png) |
+
+All previews use the same 30 days of synthetic activity. Select an image to open it at full size.
+
+<details>
+<summary>More previews: details, trends, filters, search and help</summary>
+
+| Skill details | Daily trend |
+| :---: | :---: |
+| [![Source, load methods and task comparisons for code-review](docs/tui/skill-details.png)](docs/tui/skill-details.png) | [![Unique sessions per day for code-review](docs/tui/trend.png)](docs/tui/trend.png) |
+
+| Subagent details | Installed sources |
+| :---: | :---: |
+| [![Subagent session references for api-design](docs/tui/subagent-details.png)](docs/tui/subagent-details.png) | [![Installation source for a skill with no observed loads](docs/tui/installations.png)](docs/tui/installations.png) |
+
+| Project details | Session details |
+| :---: | :---: |
+| [![Skills ranked by load count in the atlas project](docs/tui/project-details.png)](docs/tui/project-details.png) | [![Load times and skills for one session](docs/tui/session-details.png)](docs/tui/session-details.png) |
+
+| Pair details | Combination details |
+| :---: | :---: |
+| [![Evidence for code-review and tdd, including tasks with other skills](docs/tui/pair-details.png)](docs/tui/pair-details.png) | [![Evidence for tasks that loaded only code-review and tdd](docs/tui/combination-details.png)](docs/tui/combination-details.png) |
+
+| Impact · Needs review | Patterns · Exclude routine |
+| :---: | :---: |
+| [![Impact filtered to skills that need review](docs/tui/review.png)](docs/tui/review.png) | [![Skill pairs after excluding routine skills](docs/tui/specific.png)](docs/tui/specific.png) |
+
+| Period filter | Project filter |
+| :---: | :---: |
+| [![Period picker with 30 days applied and 90 days highlighted](docs/tui/period.png)](docs/tui/period.png) | [![Project picker with all projects selected](docs/tui/project-filter.png)](docs/tui/project-filter.png) |
+
+| Loading | Search |
+| :---: | :---: |
+| [![Sikill scanning local sessions for all projects](docs/tui/loading.png)](docs/tui/loading.png) | [![Skills matching the search term review](docs/tui/search.png)](docs/tui/search.png) |
+
+| Keyboard help | Local agents |
+| :---: | :---: |
+| [![Dashboard views and keyboard shortcuts](docs/tui/help.png)](docs/tui/help.png) | [![Agent load counts across all scanned history](docs/tui/agents.png)](docs/tui/agents.png) |
+
+</details>
 
 > [!TIP]
 > **[Download Sikill for Windows x64](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe)** · [Release notes and checksums](https://github.com/salmanfaris06/sikill/releases/latest)
@@ -30,7 +89,7 @@ Explore local sessions and compare task outcomes with and without a skill, direc
 
 ## Overview
 
-The chart above shows **224 loads in 121 main sessions**. The ranking answers a different question: in how many sessions did each skill appear? Reading `code-review` five times in one session adds five loads to the chart and one session to its ranking.
+The [Overview preview](docs/tui/overview.png) shows **485 loads in 168 main sessions**. The chart counts every load. The ranking counts each skill once per session. For example, agents loaded `code-review` 167 times across 146 sessions. Press `2` to see the full ranking in **Skills**.
 
 Sikill reads local history. It never signs in to an agent, downloads conversations or runs commands found in a transcript. You can [try it with sample data](docs/development.md) before scanning your own files.
 
@@ -189,26 +248,30 @@ Use `--agents` to inspect local history before choosing a filter. Repeat `--agen
 
 ### Explore your sessions
 
-- **Find frequent skills.** Select a row with `↑` or `↓` and press `Enter` to inspect its loads and session references. Press `t` for the daily trend.
-- **Find gaps.** Press `Esc` to return to the list, then `3` for **Unobserved**. Change the period with `d` or the project with `p` before deciding whether to remove a skill.
-- **Compare outcomes.** Press `i` for [Impact](#reading-the-impact-tab). Press `5` to see which skills loaded together.
+- **Find frequent skills.** Press `2`, select a row with `↑` or `↓` and press `Enter` to inspect its loads and session references. Press `t` for the daily trend.
+- **Find gaps.** Press `Esc` to return to the list, then `2` and `Shift+Tab` for **Unobserved**. Change the period with `d` or the project with `p` before deciding whether to remove a skill.
+- **Compare outcomes.** Press `3` for [Impact](#reading-the-impact-tab). Press `5` to see which skills loaded together.
 
 ### Keyboard shortcuts
 
 | Keys | Action |
 | --- | --- |
-| `←` · `→` · `Tab` | Switch tabs. Use `↑` and `↓` to select a row and `Enter` to open it. |
-| `o` · `1` · `2` · `3` | Open Overview, Ranking, Subagents, or installed skills with no observed loads. |
-| `i` · `4` | Explore task outcomes or jump to skills that need review. |
-| `5` · `6` · `7` | View pairs, pairs without routine skills, or the full set of skills loaded in each task. |
-| `8` · `9` · `s` | Browse days, projects, or sessions. Press `Enter` on a date for hourly activity. |
-| `a` · `[` · `]` | Open the activity calendar, then move to the previous or next day. |
+| `1` Overview | See daily loads, top five skills, review and unobserved counts, full session duration and estimated cost. |
+| `2` Skills | Switch between Main, Subagents and Unobserved with `Tab`. |
+| `3` Impact | Compare task outcomes. Press `f` to show only skills that need review. |
+| `4` Activity | Switch between Daily, Projects and Sessions. Press `Enter` on a date for hourly activity. |
+| `5` Patterns | Switch between Pairs and Combinations. In Pairs, press `f` to exclude routine skills. |
+| `←` · `→` | Switch tabs. Each tab opens on its first view. |
+| `Tab` · `Shift+Tab` | Move to the next or previous view in the current tab. |
+| `↑` · `↓` · `Enter` | Select a row and open its details. |
 | `d` · `p` | Choose 7, 30, 90 days or all time, or filter by project. |
 | `/` · `t` | Search the current list or view the selected skill's daily trend. |
 | `r` · `m` | Rescan session logs or toggle motion. |
 | `?` · `Esc` · `q` | Open help, go back, or quit. |
 
-**Unobserved** (`3`) lists installed skills alphabetically, once per name. A load from any source in a main session or subagent removes that name for the selected period and project. Press `Enter` to see the installed sources.
+Press `f` again to clear the current filter. Switching views or tabs clears the search and the `f` filter, but keeps the period and project.
+
+**Skills → Unobserved** lists installed skills alphabetically, once per name. A load from any source in a main session or subagent removes that name for the selected period and project. Press `Enter` to see the installed sources.
 
 The dashboard hides project and source hashes unless two labels would look the same. Details and JSON retain the identifiers.
 
@@ -216,16 +279,7 @@ See [how Sikill counts activity](docs/metrics.md) for routine skills, pairs, and
 
 ### Reading the Impact tab
 
-```text
- ◉ Evidence: 65/117 tasks · 65 eligible for comparison
- ◎ Impact · evidence per task ─────────────────────────────────────────── 1/5
-   Skill                           Observed/tasks    % Recommendation
- › code-review                              41/76  54% ○ Gather evidence
-   diagnosing-bugs                          31/55  56% ✓ Keep for now
-   tdd                                      22/40  55% ○ Gather evidence
-```
-
-Here, **54% measures evidence coverage**, not success. Of the 76 tasks that loaded `code-review`, only 41 had an observable outcome. A task can appear under several skills but counts only once in the total at the top.
+In the [Impact preview](docs/tui/impact.png), `tdd` shows **82% evidence coverage**. Of the 51 tasks that loaded it, 42 had an observable outcome. The other nine had unknown outcomes. That percentage is not a success rate. A task can appear under several skills but counts only once in the total at the top.
 
 Press `Enter` to inspect test results, command exit status, and user corrections. A successful test command alone doesn't prove the tests passed. Tokens, estimated cost, duration, and tool calls cover the entire task.
 
@@ -302,7 +356,7 @@ Use **All time** in the terminal if these dates fall outside the 30-day JSON win
 
 | Symptom | What to check |
 | --- | --- |
-| Empty chart | Press `d` and select **All time**. Press `?` then `End` to see local agent data. Check `2` for subagent activity. |
+| Empty chart | Press `d` and select **All time**. Press `?` then `End` to see local agent data. Press `2` then `Tab` for subagent activity. |
 | Agent appears but has no loads | Check its [status](docs/metrics.md#agent-status). For `usage-only`, import a transcript with instructions and timestamps. |
 | Claude Desktop reports `unrecognized` | The binary IndexedDB manifest identifies a store, not a verified load. Use retained Code or Cowork JSONL, or import an export. |
 | No comparison in Impact | Check for a known project, task type, model and measured outcomes. A baseline must come from the same agent. |

@@ -1,6 +1,6 @@
 # Sikill terminal design
 
-The [Overview capture](docs/overview.png) shows the normal reading order: scope, active tab, totals, chart, ranking, then available keys. The daily chart counts loads. The ranking counts sessions. Keep the unit next to each value, even when the two lists happen to have the same totals.
+Overview shows the scope, active tab, totals, chart, top five skills and available keys. The daily chart counts loads. The ranking counts sessions. Keep the unit next to each value. Skills shows the full ranking.
 
 ## Layout by terminal size
 
@@ -10,22 +10,32 @@ The [Overview capture](docs/overview.png) shows the normal reading order: scope,
 | 36×11 | Scope, active tab, essential counts, selection and a way back or out. Drop the chart and secondary columns before the primary count. |
 | Below 36 columns or 11 rows | A resize hint. During search, show how to cancel it. |
 
-Reserve a cell at each side. At 20 rows or more the dashboard adds blank lines between sections. Keep the footer in view when lists scroll. In narrow navigation, `‹` and `›` indicate tabs outside the viewport. See [screen layout](src/tui.ts) and [navigation](src/chrome.ts).
+Reserve a cell at each side. At 20 rows or more the dashboard adds space between sections. Keep the footer in view when lists scroll. In narrow navigation, `‹` and `›` indicate tabs outside the viewport. See [screen layout](src/tui.tsx) and [navigation](src/ui/termcn.tsx).
+
+At 78 columns or more, Overview groups sessions, skills, loads and active days above the chart. **Load sources** shows the split across the entire selection, even when one chart bar covers several days. The peak hour uses local time. The current streak ends today. Shorter terminals drop streaks first. Review and unobserved counts sit beside the ranking heading.
+
+When space permits, Overview and the Main and Subagents views in Skills show **Last 7d**. Each bar represents one day of unique sessions, from oldest to newest. A dot means zero. Each row uses its own seven-day peak. Press `t` for exact counts. Hide the column when the report covers fewer than seven days. The selected skill's summary counts loads by method, not sessions. Unobserved shows the number of installations for each name.
+
+In Impact, the coverage bar compares tasks with observed outcomes to all tasks for that skill. It does not measure success. A dash means no denominator. The report summary stays in scope when the review filter is on.
+
+Activity → Daily shows 24 local hours when space permits. Each day's tallest bar marks its busiest hour. Dots mark hours without loads. Compare daily totals in **Loads**, not by bar height. Projects sorts by loads and Sessions shows the latest load first.
+
+Patterns shows the observed tasks and total tasks for each pair or combination. The bar encodes the same coverage as Impact. A pair can occur within a larger set. Combinations count only the full set. The summary follows the selected row because a task can contribute to several pairs.
 
 ## Color and symbols
 
-Use the existing [tone names](src/view.ts) when building a row. The `ink` palette in [the renderer](src/tui.ts) owns their values. The terminal background is `#0d1320`.
+Use the existing [tone names](src/view.ts) when building a row. The [terminal theme](src/ui/theme.ts) defines text and surface colors. The terminal background is `#0d1320`.
 
 | Tone | Appearance | Job |
 | --- | --- | --- |
 | `normal`, `muted`, `rule` | `#dce5f3`, `#9aaac2`, `#3b4b64` | Data, supporting labels and separators respectively. |
-| `accent`, `highlight` | `#75ddff`, `#c5afff` | Section names and shortcut keys; scope and position. |
+| `accent`, `highlight` | `#75ddff`, `#c5afff` | Section names and shortcut keys; session trends and position. |
 | `active` | `#0c1726` on `#75ddff` | Current tab, with its icon, shortcut and name. |
 | `selected` | `#eefaff` on `#203951` | Current row with a `›` cursor. Search uses the same colors. |
 | `read`, `command`, `other` | `#63e6bb`, `#ffab80`, `#b3a0ff` | `█` reads, `▓` commands, `░` other loads. Keep the legend label and its count together. |
 | `warning`, `error` | `#ffcf75`, `#ff8c9c` | `!` for warnings or review, `×` for a failed scan. Include a text explanation. |
 
-Use the [tab icons](src/chrome.ts) consistently across navigation and headings. In a picker, `●` marks the applied option and `○` an alternative. Moving the cursor changes the selection, not the active filter. Pair each [Impact recommendation](src/impact-view.ts) with its word or short label so it remains readable without color.
+Use the [tab icons](src/dashboard.ts) in navigation. Brackets mark the active view in Skills, Activity and Patterns. In a picker, `●` marks the applied option and `○` an alternative. Moving the cursor changes the selection, not the active filter. Pair each [Impact recommendation](src/impact-view.ts) with its word or short label so it remains readable without color.
 
 ## Names and numbers
 
@@ -41,6 +51,8 @@ Navigation responds immediately. `Enter` opens the selected row or applies a fil
 Distinguish no activity, no search matches and insufficient evidence. Name the next useful action. During a scan, show the requested scope. After a failure, `r` retries it; `Esc` can return to the previous report when one exists.
 
 `?` then `End` shows **Local agents · all history**. Keep these [scan-wide statuses](docs/metrics.md#agent-status) separate from filtered activity. Omit absent agents here; `--agents` lists them. Verify that `Esc` restores the selected row at both terminal sizes.
+
+The first scan centers the `sikill` wordmark in OpenTUI's `tiny` font above the `material` spinner and the requested scope. During a refresh, keep the current report visible and show progress in the footer. The spinner indicates activity, not a percentage. Show results as soon as they arrive.
 
 Motion is limited to scan progress and the Overview chart's color transition. `--no-motion` or `SIKILL_REDUCED_MOTION=1` starts with static feedback. `m` toggles motion outside search. All values and actions must remain available with motion off.
 

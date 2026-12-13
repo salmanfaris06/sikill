@@ -59,7 +59,7 @@ Expect `warp`, `observed`, one session, one load and the reference `warp:demo`. 
 
 ## Inspect the dashboard
 
-Run `bun run start @named` without a pipe. Press `?` then `End` to see `warp` under **Local agents**. Press `Esc` to return. Press `3` and check that **Unobserved** shows `format`. Press `i` to inspect the evidence for `audit`, then `q` to quit. Piping output selects JSON instead of the dashboard.
+Run `bun run start @named` without a pipe. Press `?` then `End` to see `warp` under **Local agents**. Press `Esc` to return. Press `2` then `Shift+Tab` and check that **Unobserved** shows `format`. Press `3` to inspect the evidence for `audit`, then `q` to quit. Piping output selects JSON instead of the dashboard.
 
 After closing Sikill, remove the temporary directory created above:
 

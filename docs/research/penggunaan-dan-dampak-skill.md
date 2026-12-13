@@ -68,10 +68,10 @@ Process session contents on the user's device. Store only the metrics and local 
 
 ### Reading activity reports
 
-- Press `o` to open Overview. The chart counts **loads** in local time. The ranking below it counts **unique sessions**. A session active on two days still counts once in the ranking for the period.
-- Press `8` to open Daily. Select a date and press `Enter` to see hourly loads and the day's skills. Press `a` to open Stats for the calendar, hourly distribution, active days, and streaks of consecutive active days. The current streak must end today. If there's no activity today, the streak is zero. All counts reflect the selected period and project.
-- In the calendar, use `[` and `]` to select a date. Press `Enter` for hourly details and `Esc` to go back. The trend view (`t`) includes days with no activity. The **Together** column counts only sessions that loaded at least two distinct skills during the period.
-- Press `9` to open Projects, sorted by loads. Loads also determine the top skill in each project. Press `s` to open Sessions, which lists main sessions that loaded skills. Session details show only local identifiers, load times, and skill statistics.
+- Press `1` to open Overview. The chart counts **loads** in local time. The top five skills below it rank by **unique sessions**. Press `2` for the full list. A session active on two days still counts once in the ranking for the period.
+- Press `4` to open Daily. Select a date and press `Enter` to see hourly loads and the day's skills. Press `Esc` to go back. All counts reflect the selected period and project.
+- The trend view (`t`) includes days with no activity. The **Together** column counts only sessions that loaded at least two distinct skills during the period.
+- From Daily, press `Tab` to open Projects, sorted by loads. Loads also determine the top skill in each project. Press `Tab` again to open Sessions, which lists main sessions that loaded skills. Session details show only local identifiers, load times, and skill statistics.
 - Press `m` to change the animation setting for the current run. Start Sikill with `--no-motion` to turn off animations at startup. Press `?` for help. Search (`/`) filters the list without changing totals for the period.
 
 **Data coverage.** Scan warnings cover all projects and periods. Files that Sikill can't read or recognize as sessions can also trigger warnings. The incomplete session count includes only sessions with loads that match the filters, including subagent sessions. Duration and estimated cost in Help cover the full length of each main session with a task or load in the period. These figures can include activity before the period began.
@@ -89,7 +89,7 @@ Sikill expects OMP's default session directory structure. It treats files in sub
 
 Use local rules that users can inspect to identify task types such as bug fixes, features, reviews, or documentation. Count pairs and complete combinations per main task. If a task loads A, B, A, then C, count three pairs (A+B, A+C, B+C) and one complete combination (A+B+C). Never combine loads from different tasks.
 
-Under the active filters, a routine skill appears in at least 80% of main sessions that loaded any skill. All other skills are specific. If fewer than 10 such sessions qualify, don't assign either category. In the terminal, press `5` for all pairs (Pairs), `6` for pairs of two specific skills (Non-routine), and `7` for complete combinations (Combinations).
+Under the active filters, a routine skill appears in at least 80% of main sessions that loaded any skill. All other skills are specific. If fewer than 10 such sessions qualify, don't assign either category. Press `5` for Pairs, `f` to exclude routine skills, and `Tab` for Combinations.
 
 Count outcomes only after all skills in the combination have loaded on the same branch in the same task. Loading the same skill again doesn't erase earlier outcomes. Exclude mixed tasks, tasks with uncertain boundaries, and incomplete records from comparisons. Show how many tasks couldn't be assessed.
 
@@ -101,7 +101,7 @@ Count outcomes only after all skills in the combination have loaded on the same 
 
 ### Reading the Impact tab
 
-Press `i`, select a skill, then press `Enter`. Press `d` to extend the period to 90 days or all history. The first time you open Impact after a refresh, Sikill rereads local session files to calculate task metrics. It leaves the OMP files unchanged.
+Press `3`, select a skill, then press `Enter`. Press `d` to extend the period to 90 days or all history. Press `f` in the Impact list to show only skills that need review.
 
 **Evidence coverage** shows how many tasks have at least one readable outcome. The count above the list includes each main task once. A task that loaded A and B appears in the details for both skills. Don't add up skill rows to get the task total. Sikill includes a task only if all its skill loads fall within the period. Loads that Sikill can't match to a task still appear in Ranking.
 
@@ -112,7 +112,7 @@ Press `i`, select a skill, then press `Enter`. Press `d` to extend the period to
 
 **Exploratory** comparisons group tasks by project, task type, and model. Within each group, Sikill compares tasks that loaded the skill with tasks that didn't. Other skills may differ. Sikill shows a difference only when both groups have results for the same indicator. A positive difference means the rate of adverse outcomes was higher on tasks that loaded the skill. Earlier loads in the same session may still influence later tasks. The difference doesn't establish causation.
 
-Tabs `5` and `6` summarize outcomes for pairs, including tasks that loaded other skills. Tab `7` counts only complete combinations. When a match is available, the details compare the complete combination with the same combination minus one skill.
+In Patterns, Pairs summarizes outcomes for pairs, including tasks that loaded other skills. Combinations counts only complete sets. When a match is available, the details compare the complete combination with the same combination minus one skill.
 
 **Recommendations** use only Exact comparisons. Similar and Exploratory comparisons don't affect the recommendation.
 

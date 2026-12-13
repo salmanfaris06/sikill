@@ -1,6 +1,6 @@
 # Metrics reference
 
-Use **Ranking** (`1`) to see how often a skill loaded across sessions. Use **Impact** (`i`) to see what happened on tasks that loaded it. A load shows that instructions entered context. The log cannot tell you whether the agent followed them or whether they caused an outcome.
+Use **Skills → Main** (`2`) to see how often a skill loaded across sessions. Use **Impact** (`3`) to see what happened on tasks that loaded it. A load shows that instructions entered context. The log cannot tell you whether the agent followed them or whether they caused an outcome.
 
 This page describes the current report. The [glossary](../CONTEXT.md) defines the terms. The [research notes](research/penggunaan-dan-dampak-skill.md) also describe proposals. For example, Sikill counts loads but does not score whether a skill was applied.
 
@@ -50,7 +50,7 @@ An allowlist, a directory listing or a supporting file is not a load. Sikill exc
 The inventory covers the current scan, not past installations. It excludes skills marked `enabled: false` and counts a resolved file once. A project selection includes global inventory entries and entries for that project. Both main and subagent loads count as observations.
 
 - JSON `unused` lists inventory entries without a matching source in the selection. A known source matches even if the recorded name differs. A load with source `?` cannot establish which installed file loaded.
-- **Unobserved** (`3`) starts with `unused`, hides every name seen in any load, then groups remaining sources by name. Press `Enter` to see the sources.
+- **Skills → Unobserved** (`2`, then `Shift+Tab`) starts with `unused`, hides every name seen in any load, then groups remaining sources by name. Overview counts these names. Press `Enter` to see the sources.
 
 If two sources provide `audit` and only one loaded, `unused` lists the other. Unobserved shows neither. If the only `audit` load has source `?`, both files remain in `unused` but the dashboard still hides the name.
 
@@ -79,8 +79,8 @@ A user request or user-attributed skill prompt starts a task. Sikill uses the re
 
 For a task with loads, **all** its loads must fall in the period. A task that starts before the period can qualify. If A loaded before the cutoff and B after, B counts in Ranking but the task contributes no impact or pairs. A load outside an identifiable task also counts only toward usage.
 
-- **Pairs** (`5`) counts each unordered pair once per task. **Non-routine** (`6`) keeps pairs of two specific skills and requires at least 10 active main sessions.
-- **Combinations** (`7`) counts the complete set of two or more distinct skills once per task. A, B, A, C gives three pairs and one combination, A+B+C. A and B on separate tasks give no pair.
+- **Patterns → Pairs** (`5`) counts each unordered pair once per task. Press `f` to exclude routine skills. This filter keeps pairs of two specific skills and requires at least 10 active main sessions.
+- **Patterns → Combinations** (`5`, then `Tab`) counts the complete set of two or more distinct skills once per task. A, B, A, C gives three pairs and one combination, A+B+C. A and B on separate tasks give no pair.
 
 `pairs[].evidence` includes tasks with additional skills. `combinations[].evidence` covers only the full set shown. `tasks` counts tasks, while `refs` lists distinct session IDs. Several tasks can share a reference.
 
@@ -146,7 +146,7 @@ Only **exact** comparisons can affect `main[].impact.recommendation`. Each side 
 | Review | `review` | At least one triggers review, without the cross-project signal below. |
 | Prioritize fixes | `improve` | The same indicator triggers review in at least two different projects. |
 
-For B, 4 failed tasks out of 10 with A+B versus 2 out of 10 with A gives 40% minus 20% = **+20 percentage points**. B enters **Needs review** (`4`). If the baseline has 9 measured tasks and 1 unknown, that comparison cannot trigger review. A single-project filter cannot produce `improve`.
+For B, 4 failed tasks out of 10 with A+B versus 2 out of 10 with A gives 40% minus 20% = **+20 percentage points**. B enters **Impact → Needs review** (`3`, then `f`). If the baseline has 9 measured tasks and 1 unknown, that comparison cannot trigger review. A single-project filter cannot produce `improve`.
 
 Both `review` and `improve` appear in Needs review. Open the details and inspect the referenced sessions before changing a skill. A harder task may prompt more loads. Matching the observed skill set does not control for difficulty. Sikill never disables a skill.
 

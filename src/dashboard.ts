@@ -1,13 +1,17 @@
-import type { ActivityDay, ActivityProject, ActivitySession, Report, Row } from './model';
-import { cell, details, fitIdentifier, shortSource, source, tableLine, title, totals, wrap, type Entry, type Line, type Unobserved } from './view';
+import type { ActivityDay, ActivityProject, ActivitySession, Combination, Report, Row, Skill } from './model';
+import { cell, details, fitIdentifier, line, patternLine, shortSource, source, tableLine, title, totals, wrap, type Entry, type Line, type Segment, type Unobserved } from './view';
 import { combinationEvidence, impactDetails, impactLine } from './impact-view';
 
 export const tabs = {
-  o: 'Overview', i: 'Impact', '1': 'Ranking', '2': 'Subagents', '3': 'Unobserved', '4': 'Needs review',
-  '5': 'Pairs', '6': 'Non-routine', '7': 'Combinations', '8': 'Daily', '9': 'Projects', s: 'Sessions', a: 'Stats',
-};
+  '1': { name: 'Overview', icon: '◫', views: ['Overview'] },
+  '2': { name: 'Skills', icon: '≡', views: ['Main', 'Subagents', 'Unobserved'] },
+  '3': { name: 'Impact', icon: '◎', views: ['Impact'] },
+  '4': { name: 'Activity', icon: '▥', views: ['Daily', 'Projects', 'Sessions'] },
+  '5': { name: 'Patterns', icon: '⇄', views: ['Pairs', 'Combinations'] },
+} as const;
 export type Tab = keyof typeof tabs;
-export const order: Tab[] = ['o', 'i', '1', '8', '9', 's', 'a', '2', '3', '4', '5', '6', '7'];
+export type View = typeof tabs[Tab]['views'][number];
+export const order = Object.keys(tabs) as Tab[];
 export type Item = Entry | ActivityDay | ActivityProject | ActivitySession;
 
 function conflicts<T>(items: T[], label: (item: T) => string): Set<T> {
@@ -28,21 +32,31 @@ const skillLabel = (row: Row) => `${row.name}:${shortSource(row)}`;
 export type DisplayNames = {
   project: (id: string) => string;
   duplicate: (row: Row) => boolean;
+  member: (skill: Skill) => string;
 };
 
 export function displayNames(report: Report): DisplayNames {
   const projects = conflicts(report.projects, projectName);
   const main = conflicts(report.main, skillLabel);
   const subagents = conflicts(report.subagents, skillLabel);
+  const ambiguous = new Set<string>();
+  for (const row of conflicts(report.main, row => row.name)) ambiguous.add(row.name);
   return {
     project: (id: string) => projects.has(id) ? id : projectName(id),
     duplicate: (row: Row) => main.has(row) || subagents.has(row),
+    member: skill => ambiguous.has(skill.name) ? `${skill.name}:${source(skill)}` : skill.name,
   };
 }
 
-function unobserved(report: Report): Unobserved[] {
+export type OverviewStats = { review: number; unobserved: Unobserved[]; totals: string };
+
+export function overviewStats(report: Report): OverviewStats {
   const used = new Set<string>();
-  for (const row of report.main) used.add(row.name);
+  let review = 0;
+  for (const row of report.main) {
+    used.add(row.name);
+    if (row.review) review++;
+  }
   for (const row of report.subagents) used.add(row.name);
   const byName = new Map<string, Unobserved>();
   // The inventory is already alphabetical and scoped to the selected project.
@@ -52,37 +66,41 @@ function unobserved(report: Report): Unobserved[] {
     if (group) group.sources.push(skill);
     else byName.set(skill.name, { name: skill.name, sources: [skill] });
   }
-  return [...byName.values()];
+  return { review, unobserved: [...byName.values()], totals: totals(report) };
 }
 
-export function items(r: Report, tab: Tab): Item[] {
-  switch (tab) {
-    case 'i': return r.main.toSorted((a, b) => Number(b.review) - Number(a.review)
-      || b.impact!.observed - a.impact!.observed || b.impact!.tasks - a.impact!.tasks);
-    case '2': return r.subagents;
-    case '3': return unobserved(r);
-    case '4': return r.main.filter(row => row.review);
-    case '5': return r.pairs;
-    case '6': return r.mainSessions < 10 ? [] : r.pairs.filter(pair => !pair.hasRoutine);
-    case '7': return r.combinations;
-    case '8': return r.activity.daily.toReversed();
-    case '9': return r.activity.projects;
-    case 's': return r.activity.sessions;
-    case 'a': return [];
-    default: return r.main;
+export function items(r: Report, view: View, filtered: boolean, unused: Unobserved[]): Item[] {
+  switch (view) {
+    case 'Overview': return r.main.slice(0, 5);
+    case 'Main': return r.main;
+    case 'Subagents': return r.subagents;
+    case 'Unobserved': return unused;
+    case 'Impact': {
+      const rows = filtered ? r.main.filter(row => row.review) : r.main.slice();
+      return rows.sort((a, b) => Number(b.review) - Number(a.review)
+        || b.impact!.observed - a.impact!.observed || b.impact!.tasks - a.impact!.tasks);
+    }
+    case 'Daily': return r.activity.daily.toReversed();
+    case 'Projects': return r.activity.projects;
+    case 'Sessions': return r.activity.sessions;
+    case 'Pairs': return !filtered ? r.pairs : r.mainSessions < 10 ? [] : r.pairs.filter(pair => !pair.hasRoutine);
+    case 'Combinations': return r.combinations;
   }
 }
 
-export function emptyMessage(r: Report, tab: Tab) {
-  switch (tab) {
-    case '2': return 'No subagent skill loads. Press d to change the period.';
-    case '3': return 'All installed skills were observed, or the inventory is empty.';
-    case '4': return r.main.some(row => row.comparisons.some(c => c.match === 'exact' && c.baseline.known >= 10 && c.withSkill.known >= 10))
-      ? 'No differences reached the review threshold.'
+export function emptyMessage(r: Report, view: View, filtered: boolean) {
+  if (filtered && view === 'Impact') {
+    return r.main.some(row => row.comparisons.some(c => c.match === 'exact' && c.baseline.known >= 10 && c.withSkill.known >= 10))
+      ? 'No differences reached the review threshold. Press f for all skills.'
       : 'Not enough evidence. Each matched group needs at least 10 measured tasks.';
-    case '5': return 'No two skills were loaded in the same task.';
-    case '6': return r.mainSessions < 10 ? 'Identifying routine skills requires 10 main sessions with skill loads.' : 'No pairs of non-routine skills.';
-    case '7': return 'No tasks with multiple skills.';
+  }
+  switch (view) {
+    case 'Subagents': return 'No subagent skill loads. Press d to change the period.';
+    case 'Unobserved': return 'All installed skills were observed, or the inventory is empty.';
+    case 'Pairs':
+      if (!filtered) return 'No two skills were loaded in the same task.';
+      return r.mainSessions < 10 ? 'Identifying routine skills requires 10 main sessions with skill loads.' : 'No pairs of non-routine skills. Press f for all pairs.';
+    case 'Combinations': return 'No tasks with multiple skills.';
     default: return 'No skill loads in main sessions. Press d to change the period.';
   }
 }
@@ -114,39 +132,83 @@ function time(at: number) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function rowText(width: number, tab: Tab, names: DisplayNames, item?: Item, rank = 0) {
+const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function dayLine(width: number, day?: ActivityDay) {
+  const peak = day?.loads ? Math.max(...day.hours) : 0;
+  const quiet = day && !day.loads;
+  const date = day?.date ?? 'Date';
+  const methods = width >= 58;
+  const hours = width >= 74;
+  const weekday = width >= 79 || (!hours && width >= 54);
+  const name = weekday && day ? `${date}  ${weekdays[new Date(date).getUTCDay()]}` : date;
+  const columns: Segment[] = [
+    { text: cell(name, width - (methods ? 37 : 21) - (hours ? 24 : 0)), tone: quiet ? 'muted' : undefined },
+  ];
+  if (hours) {
+    let chart = '';
+    if (day) {
+      for (const n of day.hours) chart += n ? '▁▂▃▄▅▆▇█'[Math.ceil(8 * n / peak) - 1] : '·';
+    } else chart = '00    06    12    18  23';
+    columns.push({ text: chart, tone: quiet ? 'rule' : 'highlight' });
+  }
+  columns.push({ text: String(day?.sessions ?? 'Sess.').padStart(methods ? 6 : 7) });
+  if (methods) {
+    columns.push(
+      { text: String(day?.via.read ?? 'Agent').padStart(6), tone: 'read' },
+      { text: String(day?.via.command ?? 'User').padStart(6), tone: 'command' },
+      { text: String(day ? day.via.autoload + day.via.unknown : 'Other').padStart(6), tone: 'other' },
+    );
+  }
+  columns.push(
+    { text: String(day?.loads ?? 'Loads').padStart(methods ? 6 : 7), tone: 'accent' },
+    { text: (day ? peak ? `${pad(day.hours.indexOf(peak))}:00` : '—' : 'Peak').padStart(7), tone: 'muted' },
+  );
+  return line(columns);
+}
+
+export function rowText(width: number, view: View, names: DisplayNames, item?: Item, rank = 0, tableWidth = width) {
   const row = item && 'daily' in item ? item : undefined;
   const duplicate = row && names.duplicate(row);
-  if (tab === 'i') return impactLine(width, row, duplicate);
+  if (view === 'Impact') return impactLine(width, row, duplicate);
   const count = (value: number | undefined, name: string) => String(value ?? name).padStart(7);
-  if (tab === '8') {
-    const d = item as ActivityDay | undefined;
-    const rest = width >= 58 ? count(d?.via.read, 'Agent') + count(d?.via.command, 'User') + count(d ? d.via.autoload + d.via.unknown : undefined, 'Other') : '';
-    const peak = d?.loads ? `${pad(d.hours.indexOf(Math.max(...d.hours)))}:00` : '—';
-    return cell(d?.date ?? 'Date', width - rest.length - 21) + count(d?.sessions, 'Sess.') + rest + count(d?.loads, 'Loads') + (d ? peak : 'Peak').padStart(7);
-  }
-  if (tab === '9') {
+  if (view === 'Daily') return dayLine(width, item as ActivityDay | undefined);
+  if (view === 'Projects') {
     const p = item as ActivityProject | undefined;
     const size = Math.floor((width - 14) * 0.5);
     const project = p ? fitIdentifier(names.project(p.project), size) : 'Project';
-    return cell(project, size) + ' ' + cell(p?.skills[0]?.name ?? 'Top skill', width - size - 15) + count(p?.sessions, 'Sess.') + count(p?.loads, 'Loads');
+    return line([
+      { text: cell(project, size) + ' ' },
+      { text: cell(p?.skills[0]?.name ?? 'Top skill', width - size - 15), tone: 'muted' },
+      { text: count(p?.sessions, 'Sess.'), tone: 'highlight' },
+      { text: count(p?.loads, 'Loads'), tone: 'accent' },
+    ]);
   }
-  if (tab === 's') {
+  if (view === 'Sessions') {
     const s = item as ActivitySession | undefined;
     const stamp = width >= 60 ? cell(s ? time(s.last) : 'Last load', 18) : '';
     const n = Math.floor((width - stamp.length - 7) * 0.4);
     const project = s ? fitIdentifier(names.project(s.project), n) : 'Project';
-    return stamp + cell(project, n) + ' ' + cell(s ? s.skills.map(skill => skill.name).join(', ') : 'Skills', width - stamp.length - n - 8) + count(s?.loads, 'Loads');
+    return line([
+      { text: stamp, tone: 'highlight' },
+      { text: cell(project, n) + ' ' },
+      { text: cell(s ? s.skills.map(skill => skill.name).join(', ') : 'Skills', width - stamp.length - n - 8), tone: 'muted' },
+      { text: count(s?.loads, 'Loads'), tone: 'accent' },
+    ]);
   }
-  return tableLine(width, tab === 'o' ? 0 : Number(tab) - 1, item as Entry | undefined, rank, duplicate);
+  if (view === 'Pairs' || view === 'Combinations') {
+    return patternLine(width, view, names.member, item as Combination | undefined, rank);
+  }
+  return tableLine(width, view === 'Overview' ? 'Main' : view, item as Row | Unobserved | undefined, rank, duplicate,
+    view === 'Overview' ? width : tableWidth);
 }
 
-export function detailLines(item: Item, tab: Tab, width: number): Line[] {
-  if (tab === 'i' && 'daily' in item) return impactDetails(item, width);
+export function detailLines(item: Item, view: View, width: number): Line[] {
+  if (view === 'Impact' && 'daily' in item) return impactDetails(item, width);
   if (!('date' in item || 'project' in item)) {
-    const lines = details(item, tab === '2', width);
+    const lines = details(item, view === 'Subagents', width);
     if ('skills' in item && item.evidence) {
-      const description = tab === '7' ? 'Full set of skills loaded in one task.' : 'This pair also counts when the task includes other skills.';
+      const description = view === 'Combinations' ? 'Full set of skills loaded in one task.' : 'This pair also counts when the task includes other skills.';
       const summary = combinationEvidence(item.evidence, width);
       const scope = wrap(description, width).map(text => ({ text, tone: 'muted' as const }));
       return [...scope, ...summary, ...lines];
@@ -189,22 +251,26 @@ export function helpLines(report: Report, width: number, motion: boolean): Line[
     for (const part of wrap(text, width)) lines.push({ text: part, tone });
   };
   add('◫ Views', 'accent');
-  for (const group of [order.slice(0, 3), order.slice(3, 7), order.slice(7, 10), order.slice(10)]) {
-    add(group.map(key => `${key} ${tabs[key]}`).join('  ·  '));
+  for (const key of order) {
+    const { name, views } = tabs[key];
+    add(`${key} ${name}${views.length > 1 ? ': ' + views.join(' · ') : ''}`);
   }
   add('');
   add('↔ Navigation', 'accent');
-  add('← → or Tab switch tabs · ↑ ↓ select · PgUp/PgDn scroll · Home/End jump');
+  add('← → switch tabs · Tab / Shift+Tab next / previous view');
+  add('f toggles Needs review in Impact or excludes routine skills in Pairs.');
+  add('↑ ↓ select · PgUp/PgDn scroll · Home/End jump');
   add('Enter details · t skill trend · / search list · Esc back or clear search');
-  add('[ ] change calendar day · Enter hourly loads');
+  add('4 Activity · Enter on a date for hourly loads');
   add('d period · p project · r rescan · q quit');
   add(`m motion: ${motion ? 'on' : 'off'} · Use --no-motion to start without animations.`, 'muted');
   add('');
   add('◎ Report scope', 'accent');
-  add('The chart counts skill loads in main sessions. Ranking counts unique sessions per skill. Search filters only the list.');
+  add('Overview shows daily loads and the top five skills by unique main sessions. Press 2 for the full ranking. Search filters only the current list.');
+  add('Last 7d shows daily unique sessions, oldest first. Each skill has its own scale. A dot means zero. Press t for exact counts.');
   add('Unobserved lists each installed skill once. A load from any source, including a subagent, removes that name from the list.');
-  add('A load does not prove that the agent followed a skill or that it affected the outcome. Tab 4 requires an exact match.');
-  add('Impact: press i, select a skill and press Enter for coverage, outcomes, task metrics and recommendations. Tabs 5–7 show evidence for pairs and combinations.');
+  add('A load does not prove that the agent followed a skill or that it affected the outcome.');
+  add('Impact: press 3, select a skill and press Enter for coverage, outcomes, task metrics and recommendations. Press 5 for pair and combination evidence.');
   add('Exploratory comparisons match agent, project, task type and model. Other skills may differ. Only exact matches can trigger a review.');
   add('');
   add(`◷ ${totals(report)}`, 'highlight');

@@ -32,7 +32,7 @@ function details(entry: Row) {
 test('empty outcomes and unavailable data do not imply a zero failure rate', () => {
   expect(details(row)).toContain('Impact data unavailable');
   const entry = { ...row, impact: empty };
-  expect(impactLine(80, entry)).toMatch(/0\/0\s+—\s+○ Gather evidence/);
+  expect(impactLine(80, entry).text).toMatch(/0\/0\s+—\s+○ Gather evidence/);
   const text = details(entry);
   expect(text).toContain('Tokens: not measured (n=0)');
   expect(text).toContain('No indicator has measurements in both groups');
@@ -100,9 +100,9 @@ test('similar groups with no measured baseline show no difference', () => {
 
 test('wide names and control characters do not hide evidence or recommendations on narrow terminals', () => {
   const entry = { ...row, impact, name: '\x1b[2J\n' + '文'.repeat(50), source: 'source\t' + 'a'.repeat(100) };
-  for (const width of [32, 55, 56, 85, 86, 140]) {
-    expect(Bun.stringWidth(impactLine(width))).toBe(width);
-    const line = impactLine(width, entry);
+  for (const width of [32, 55, 56, 67, 68, 85, 86, 140]) {
+    expect(Bun.stringWidth(impactLine(width).text)).toBe(width);
+    const { text: line } = impactLine(width, entry);
     expect(Bun.stringWidth(line)).toBe(width);
     expect(line).not.toMatch(/[\x1b\n\t]/);
     expect(line).toMatch(/3\/5\s+60%\s+○ Gather/);

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Use `1`–`5` or the arrow keys for Overview, Skills, Impact, Activity and Patterns. Use `Tab` or `Shift+Tab` within a tab. Press `f` in Impact for Needs review or in Pairs to exclude routine skills.
+- Overview shows the top five skills, review and unobserved counts, session duration and estimated cost. Press `2` for the full ranking.
+- Removed the Stats tab. Press `4` for Daily and `Enter` on a date for hourly loads. The JSON activity fields are unchanged.
+
 ## [0.2.0](https://github.com/salmanfaris06/sikill/releases/tag/v0.2.0) · 2026-12-13
 
 [Download Sikill for Windows x64](https://github.com/salmanfaris06/sikill/releases/download/v0.2.0/sikill.exe) · [License notices](https://github.com/salmanfaris06/sikill/releases/download/v0.2.0/sikill-licenses.zip)

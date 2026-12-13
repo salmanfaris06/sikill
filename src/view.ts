@@ -10,6 +10,16 @@ export function line(spans: Segment[]): Line {
   return { text: spans.map(s => s.text).join(''), spans };
 }
 
+// Reserve the same number of cells for every row. A missing denominator is not 0%.
+export function meter(value: number, total: number, width: number, tone: Tone): Segment[] {
+  if (!total) return [{ text: cell('—', width), tone: 'muted' }];
+  const filled = !value ? 0 : value === total ? width : Math.max(1, Math.min(width - 1, Math.round(value * width / total)));
+  return [
+    { text: '━'.repeat(filled), tone },
+    { text: '─'.repeat(width - filled), tone: 'rule' },
+  ];
+}
+
 export const indicators: Record<Indicator, string> = {
   testCommand: 'Test command', lint: 'Lint', typecheck: 'Type check',
   build: 'Build', tests: 'Test results', correction: 'User correction',
@@ -68,7 +78,7 @@ export function totals(report: Report): string {
   const time = durationMs === null ? 'unavailable'
     : `${Math.floor(seconds / 3600)}h ${Math.floor(seconds / 60) % 60}m ${seconds % 60}s`;
   const price = cost === null ? 'unavailable' : `USD ${amount.format(cost)}`;
-  return `Related main sessions (full duration) · ${time} · Estimated cost: ${price}`;
+  return `Full main sessions: ${time} · Estimated cost: ${price}`;
 }
 
 export function cell(text: string, width: number): string {
@@ -86,28 +96,43 @@ export function skillCells(row: Row | undefined, duplicate: boolean, size: numbe
   return cell(name, size) + ' ' + cell(fitIdentifier(provider, originWidth), originWidth);
 }
 
+export function patternLine(width: number, view: 'Pairs' | 'Combinations', member: (skill: Skill) => string, combo?: Combination, rank = 0) {
+  const prefix = width < 46 ? '' : String(combo ? rank : '#').padStart(4) + '  ';
+  const sessions = String(combo?.refs.length ?? (width < 46 ? 'Sess.' : 'Sessions')).padStart(width < 46 ? 7 : 9);
+  const tasks = String(combo?.tasks ?? 'Tasks').padStart(7);
+  const bar = width >= 70 ? 10 : 0;
+  const evidenceWidth = width >= 56 ? 11 + bar : 0;
+  const room = width - prefix.length - tasks.length - sessions.length - evidenceWidth;
+  const label = combo ? combo.skills.map(member).join(' + ') : view === 'Combinations' ? 'Full combination' : 'Pair';
+  const spans: Segment[] = [{ text: prefix, tone: 'muted' }, { text: cell(label, room) }];
+  if (evidenceWidth) {
+    const observed = combo?.evidence?.observed;
+    if (bar) {
+      if (combo) spans.push({ text: '  ' }, ...meter(observed ?? 0, combo.evidence?.tasks ?? 0, bar - 2, 'highlight'));
+      else spans.push({ text: '  Coverage' });
+    }
+    spans.push({ text: String(combo ? observed ?? '—' : 'Observed').padStart(11), tone: 'highlight' });
+  }
+  spans.push({ text: tasks, tone: 'accent' }, { text: sessions });
+  return line(spans);
+}
+
 // Format only visible rows. Keep the session count visible on narrow terminals.
-export function tableLine(width: number, tab: number, entry?: Entry, rank = 0, duplicate = false): string {
+export function tableLine(width: number, view: 'Main' | 'Subagents' | 'Unobserved', entry?: Row | Unobserved, rank = 0, duplicate = false, tableWidth = width) {
   const row = entry && 'sessions' in entry ? entry : undefined;
   const number = entry ? String(rank) : '#';
   const marker = row?.review ? '!' : ' ';
   const prefix = `${marker}${number.padStart(4)}  `;
-  if (tab >= 4) {
-    const combo = entry && 'skills' in entry ? entry : undefined;
-    const label = combo ? title(combo) : tab === 6 ? 'Full combination' : 'Pair';
-    const count = String(combo?.tasks ?? 'Tasks').padStart(7) +
-      String(combo?.refs.length ?? (width < 46 ? 'Sess.' : 'Sessions')).padStart(width < 46 ? 7 : 9);
-    return prefix + cell(label, width - prefix.length - count.length) + count;
-  }
-  if (tab === 2) return prefix + cell(entry ? title(entry) : 'Skill', width - prefix.length);
-  const originWidth = width >= 64 ? Math.min(32, Math.floor(width / 5)) : 0;
+  const index: Segment = { text: prefix, tone: row?.review ? 'warning' : 'muted' };
+  if (view === 'Unobserved') return line([index, { text: cell(entry ? title(entry) : 'Skill', width - prefix.length) }]);
+  const originWidth = width >= 64 ? Math.min(32, Math.max(15, Math.floor(width / 5))) : 0;
   let counts = '';
-  if (tab !== 1 && width >= 74) counts = (row ? category(row) : 'Pattern').padStart(10);
+  if (view !== 'Subagents' && tableWidth >= 74) counts = (row ? category(row) : 'Pattern').padStart(10);
   counts += (row ? String(row.sessions) : 'Sessions').padStart(9);
   if (width >= 46) counts += (row ? String(row.loads) : 'Loads').padStart(8);
-  if (width >= 88) counts += (row ? String(row.shared) : 'Shared').padStart(10);
+  if (tableWidth >= 88) counts += (row ? String(row.shared) : 'Shared').padStart(10);
   const size = width - prefix.length - originWidth - counts.length - 2;
-  return prefix + skillCells(row, duplicate, size, originWidth) + (originWidth ? ' ' : '  ') + counts;
+  return line([index, { text: skillCells(row, duplicate, size, originWidth) + (originWidth ? ' ' : '  ') + counts }]);
 }
 
 export function trend(row: Row, width: number, period: { date: string }[]): Line[] {
@@ -184,7 +209,7 @@ export function details(entry: Entry, subagent: boolean, width: number): Line[] 
     add('');
     add('◎ Task quality', 'accent');
     add(`Tasks excluded from comparison: ${entry.unassessed}`);
-    if (entry.impact) add(`Tasks with observed outcomes: ${entry.impact.observed}/${entry.impact.tasks}. See the Impact tab (i) for details.`, 'muted');
+    if (entry.impact) add(`Tasks with observed outcomes: ${entry.impact.observed}/${entry.impact.tasks}. See the Impact tab (3) for details.`, 'muted');
     if (entry.review) add('! Needs review: each group has ≥10 measured tasks and the adverse outcome rate is ≥20 percentage points higher with this skill.', 'warning');
     if (!comparisons.length) add('No comparable task groups yet.');
     else {
