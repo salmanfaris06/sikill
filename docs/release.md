@@ -1,6 +1,21 @@
-# Publish a Windows x64 release
+# Verify native builds and publish a release
 
-This procedure covers the standalone Windows executable and its license archive. Building locally does not authorize a tag, a push or publication. A maintainer must authorize each remote operation.
+Building locally does not authorize a tag, a push or publication. A maintainer must authorize each remote operation.
+
+## Native builds
+
+The [Native builds workflow](../.github/workflows/native.yml) runs on pushes, pull requests and manual dispatches. Each job installs from the frozen lockfile and runs the type check, tests, build and [isolated smoke check](development.md#isolate-test-data) on the target architecture. The musl jobs run inside Alpine. The macOS jobs apply and verify an ad hoc signature. The workflow has read-only repository access and does not publish releases.
+
+For a local check, follow [Build from source](../README.md#build-from-source). Use a clean checkout for each target. When preparing a release:
+
+1. Match the workflow's full commit ID to the release revision. Check all [seven target names](../README.md#installation) and their job results.
+2. Download each artifact from that run and extract the outer ZIP. Each `sikill-<target>.tar.gz` must contain `sikill` (`sikill.exe` on Windows), `LICENSE` and `licenses/`. Keep the tar archive intact for distribution so the Unix executable bit survives.
+3. Verify each archive on its target system. Record SHA-256 hashes with `sha256sum` on Linux or `shasum -a 256` on macOS. Do not describe an ad hoc macOS signature as notarized.
+4. For an approved multi-platform release, attach the Linux and macOS archives alongside the Windows assets below. Include every checksum in the notes and compare downloaded files with those hashes after publication.
+
+## Windows release assets
+
+Keep the Windows executable and license ZIP available under their original names so existing download links keep working.
 
 ## Choose the revision
 
@@ -44,7 +59,7 @@ Open the ZIP and confirm it contains `LICENSE` and the `licenses/` directory. Re
 ## Publish and verify
 
 1. In [GitHub Releases](https://github.com/salmanfaris06/sikill/releases), draft a release for the approved tag and commit. Confirm that the tag resolves to the exact revision built above.
-2. Summarize user-visible changes and compatibility notes. For the first multi-agent release, mention the wider default scan, `--agent omp` for the previous scope and the new session references. Include the platform, launch command, both SHA-256 hashes and the location of the license notices. Attach `sikill.exe` and `sikill-licenses.zip` with those exact names.
+2. Summarize user-visible changes and compatibility notes. Include the platform, launch command, SHA-256 hashes and location of the license notices. Attach `sikill.exe` and `sikill-licenses.zip` with those exact names.
 3. Review the draft and publish only after approval. Mark it as latest only for a stable release meant to replace the current download.
 4. Download both assets from the published tag into a separate directory. Compare their SHA-256 hashes with the recorded values and run the downloaded `sikill.exe --help`. For a new latest release, also check the [README download](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe) against the same executable hash.
 

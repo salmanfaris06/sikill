@@ -83,7 +83,7 @@ All previews use the same 30 days of synthetic activity. Select an image to open
 </details>
 
 > [!TIP]
-> **[Download Sikill for Windows x64](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe)** · [Release notes and checksums](https://github.com/salmanfaris06/sikill/releases/latest)
+> **[Linux and macOS builds](#installation)** · [Windows x64 download](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe) · [Release notes and checksums](https://github.com/salmanfaris06/sikill/releases/latest)
 >
 > Upgrading from v0.1.0? Sikill now scans all supported local agents by default. Use `--agent omp` to keep the previous history scope.
 
@@ -201,7 +201,26 @@ Paths are representative defaults. `App` means the platform's application data d
 
 ## Installation
 
+The [v0.2.0 release](https://github.com/salmanfaris06/sikill/releases/tag/v0.2.0) contains the Windows executable. For Linux and macOS, [build from source](#build-from-source) or use a completed [Native builds run on main](https://github.com/salmanfaris06/sikill/actions/workflows/native.yml?query=branch%3Amain). Sign in to GitHub to download an artifact. These builds expire after 14 days.
+
+| System | x64 (Intel or AMD) | ARM64 |
+| --- | --- | --- |
+| Linux with glibc (Ubuntu, Debian, Fedora) | `sikill-linux-x64-gnu` | `sikill-linux-arm64-gnu` |
+| Linux with musl (Alpine) | `sikill-linux-x64-musl` | `sikill-linux-arm64-musl` |
+| macOS | `sikill-macos-x64` | `sikill-macos-arm64` (Apple Silicon) |
+| Windows | `sikill-windows-x64` | Not tested |
+
 ### Quick start
+
+**Linux and macOS:** Check `uname -m` (`x86_64` means x64, `aarch64` or `arm64` means ARM64). On Linux, `ldd --version` identifies the C library. Unzip the matching GitHub artifact and extract its `.tar.gz` file to preserve executable permissions. For example, on Ubuntu x64:
+
+```sh
+tar -xzf sikill-linux-x64-gnu.tar.gz
+./sikill --help
+./sikill
+```
+
+The executable runs without Bun. macOS builds use an ad hoc signature, not Apple notarization. If Gatekeeper blocks a download, build locally from a checkout you trust.
 
 **Windows x64:** [Download sikill.exe](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe). Open PowerShell in the download directory. List the agents with local data, then open the dashboard:
 
@@ -223,19 +242,20 @@ Sikill opens **Overview** with the last 30 days across all projects. Use a termi
 
 ### Build from source
 
-For a standalone Windows x64 executable, run these commands in PowerShell from the checkout above:
+Run these commands in the checkout on the target system. Use a native Bun installation (CI uses 1.4.4). On Alpine, use the musl build of Bun. Install dependencies on that system rather than copying `node_modules` from another machine.
 
-```powershell
+```sh
 bun run build
-.\dist\sikill.exe --help
-.\dist\sikill.exe --agents
+bun run smoke
 ```
+
+The smoke check uses temporary sample data. Run `./dist/sikill` on Linux or macOS, or `.\dist\sikill.exe` in PowerShell, to open your own dashboard.
 
 Keep `dist/LICENSE` and `dist/licenses/` with the executable when distributing it. See the [release procedure](docs/release.md).
 
 ## Usage
 
-In PowerShell, replace `bun run start` with `.\sikill.exe` if you downloaded the executable.
+For a standalone build, replace `bun run start` with `./sikill` on Linux or macOS, or `.\sikill.exe` in PowerShell.
 
 ```sh
 bun run start --agents
@@ -361,6 +381,7 @@ Use **All time** in the terminal if these dates fall outside the 30-day JSON win
 | Claude Desktop reports `unrecognized` | The binary IndexedDB manifest identifies a store, not a verified load. Use retained Code or Cowork JSONL, or import an export. |
 | No comparison in Impact | Check for a known project, task type, model and measured outcomes. A baseline must come from the same agent. |
 | JSON instead of the dashboard | Run without pipes or redirection in an interactive terminal. |
+| Linux loader or OpenTUI error | Match the archive to your architecture and libc. If both loaders are installed, set `OPENTUI_LIBC=musl` or `OPENTUI_LIBC=glibc` before building or running from source. Standalone builds embed the selected renderer. |
 
 ## Privacy
 

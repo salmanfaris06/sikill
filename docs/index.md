@@ -1,6 +1,6 @@
 # Sikill documentation
 
-[Run from source](../README.md#quick-start) for multi-agent discovery, [build a Windows executable](../README.md#build-from-source) or [try synthetic history](development.md) without scanning personal data.
+[Choose a Linux, macOS or Windows build](../README.md#installation), [build from source](../README.md#build-from-source) or [try synthetic history](development.md) without scanning personal data.
 
 ## Read a report
 
@@ -27,7 +27,7 @@
 | Change a terminal view | [Terminal design](../DESIGN.md) |
 | Work as a coding agent | [Repository instructions](../AGENTS.md) |
 | Report a bug, submit a change or review one | [Contribution guide](../CONTRIBUTING.md) |
-| Package and verify a Windows release | [Release procedure](release.md) and [version history](../CHANGELOG.md) |
+| Package and verify native builds | [Release procedure](release.md) and [version history](../CHANGELOG.md) |
 
 ## Research
 

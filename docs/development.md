@@ -14,6 +14,8 @@ The help screen should list `--agent`, `--agents`, `--sessions`, `--skills` and 
 
 ## Isolate test data
 
+On Linux, macOS or Windows, run `bun run build` followed by `bun run smoke` for an automated check. It copies the executable outside the checkout, verifies the license files, compares CLI help, and checks OMP and Warp imports with a temporary SQLite cache. On Linux and macOS it also opens a pseudo-terminal at 80×24 and 36×11, waits for the sample skill and quits. The script removes its sample data on exit.
+
 Use PowerShell 7 for the example below. Keep all three paths together: `--sessions` replaces the log tree, `--skills` replaces the default inventory and `--db` selects a separate cache. A missing option can expose personal history or write to your normal cache.
 
 ```powershell

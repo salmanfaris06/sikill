@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import './libc';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';

@@ -5,6 +5,7 @@
 - Use `1`–`5` or the arrow keys for Overview, Skills, Impact, Activity and Patterns. Use `Tab` or `Shift+Tab` within a tab. Press `f` in Impact for Needs review or in Pairs to exclude routine skills.
 - Overview shows the top five skills, review and unobserved counts, session duration and estimated cost. Press `2` for the full ranking.
 - Removed the Stats tab. Press `4` for Daily and `Enter` on a date for hourly loads. The JSON activity fields are unchanged.
+- [Build or download Sikill](README.md#installation) for Linux x64 and ARM64 (glibc or musl), macOS Intel and Apple Silicon, or Windows x64. Linux selects the OpenTUI library for the local C runtime. These builds are available through GitHub Actions, not the v0.2.0 release.
 
 ## [0.2.0](https://github.com/salmanfaris06/sikill/releases/tag/v0.2.0) · 2026-12-13
 

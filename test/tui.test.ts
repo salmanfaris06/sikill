@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import '../src/libc';
 import { createTestRenderer } from '@opentui/core/testing';
 import { runTui } from '../src/tui';
 import { buildReport } from '../src/report';

@@ -11,7 +11,8 @@
     "start": "bun src/cli.ts",
     "check": "tsc --noEmit",
     "test": "bun test",
-    "build": "bun build --compile --minify src/cli.ts --outfile dist/sikill && bun scripts/notices.ts"
+    "smoke": "bun scripts/smoke.ts",
+    "build": "bun scripts/build.ts && bun scripts/notices.ts"
   },
   "dependencies": {
     "@opentui/core": "0.9.17",
