@@ -11,6 +11,7 @@ For an installation problem, include the [launch command](README.md#run-with-npm
 1. Follow the [development guide](docs/development.md) on a branch from `main`. Check [repository constraints](AGENTS.md) before changing data handling.
 2. Describe the expected result. For a metric, specify what counts once and which records qualify. Use the [project vocabulary](CONTEXT.md).
 3. Keep the patch focused on that behavior. Add a regression test for a bug or a new edge case. Update the relevant [guide](docs/index.md) and CLI help when behavior changes.
+4. Use a Conventional Commit title for application changes. Mention breaking changes and record migration steps under `## Unreleased` in the changelog. Leave the version and download links to the [release PR](docs/release.md#release-pull-requests).
 
 ## Isolate test data
 
