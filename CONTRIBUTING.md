@@ -32,7 +32,7 @@ Run checks from the repository root after the last edit. For TypeScript changes,
 | CLI or JSON | Compare `bun run start --help` with the documented flags. Parse stdout from `--json` using isolated fixtures and assert the affected values. Check the exit status on invalid input. |
 | Scan diagnostics | Run `bun test test/scan.test.ts test/multi-agent.test.ts test/tui.test.ts`. Check the [synthetic warning](docs/development.md#inspect-a-synthetic-warning), including a rescan after a fix. Keep local paths out of reports, the cache and shared screenshots. |
 | Packaging | Run `bun run build` and `bun run smoke`. For npm distribution, run the [isolated package check](docs/release.md#npm-distribution) with `bun run smoke:npm`. For native dependencies, verify the [platform matrix](.github/workflows/native.yml) before merging. |
-| Documentation only | Resolve changed links and anchors. Check command examples against `package.json` or CLI help. Skip unrelated builds and tests. |
+| Documentation only | Resolve changed links and anchors. Check command examples against `package.json` or CLI help. Skip unrelated builds and tests. Changes to the root README on `main` trigger a [launcher patch on npm](docs/release.md#automatic-npm-readme-publishing) if the published README differs. |
 
 ## Open a pull request
 

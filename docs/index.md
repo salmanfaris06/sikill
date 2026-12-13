@@ -36,6 +36,7 @@
 | Change a terminal view | [Terminal design](../DESIGN.md) |
 | Work as a coding agent | [Repository instructions](../AGENTS.md) |
 | Report a bug, submit a change or review one | [Contribution guide](../CONTRIBUTING.md) |
+| Sync the GitHub README to npm | [Automatic npm README publishing](release.md#automatic-npm-readme-publishing) |
 | Package and verify a release | [npm distribution](release.md#npm-distribution), [native builds](release.md#native-builds) and [version history](../CHANGELOG.md) |
 
 ## Research

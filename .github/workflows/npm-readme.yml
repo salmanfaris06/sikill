@@ -1,0 +1,61 @@
+name: Sync npm README
+
+on:
+  push:
+    branches: [main]
+    paths: [README.md]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Prepare and check the package without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    if: github.repository == 'salmanfaris06/sikill' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: npm-readme
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: npm-publish
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Prepare a patch from the published launcher
+        id: prepare
+        run: |
+          archive=$(node scripts/npm-readme.ts prepare)
+          if [[ -z "$archive" ]]; then
+            echo 'README already matches npm. No release needed.'
+          else
+            echo "archive=$archive" >> "$GITHUB_OUTPUT"
+            npm publish "$archive" --dry-run --access public --ignore-scripts
+          fi
+      - name: Publish only the current main README
+        if: steps.prepare.outputs.archive && !inputs.dry_run
+        env:
+          ARCHIVE: ${{ steps.prepare.outputs.archive }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/README.md?ref=main" > "$RUNNER_TEMP/main-readme"
+          if ! cmp -s README.md "$RUNNER_TEMP/main-readme"; then
+            echo 'A newer README superseded this run.'
+            exit 0
+          fi
+          node scripts/npm-readme.ts check "$ARCHIVE"
+          npm publish "$ARCHIVE" --access public --tag latest --provenance --ignore-scripts
+          node scripts/npm-readme.ts verify "$ARCHIVE"
