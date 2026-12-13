@@ -2,7 +2,7 @@
 
 Base revision `fe66c74` · 2026-12-13. The source excerpts and drift checks describe the baseline. DONE indicates local verification, not a published release.
 
-These plans record the original proposals. For the current interface, see [the dashboard guide](../README.md#usage). Version 0.3.0 supersedes the compact labels in plan 005: lists group installations by name, and details show the full source IDs. The [JSON migration guide](../README.md#upgrading-json-consumers) describes the corresponding report changes.
+These plans record the original proposals. For the current interface, see [the dashboard guide](../README.md#usage). The dashboard supersedes the compact labels in plan 005: lists group installations by name, and details show the full source IDs. The [JSON migration guide](../README.md#upgrading-json-consumers) describes the corresponding report changes.
 
 ## Execution order and status
 

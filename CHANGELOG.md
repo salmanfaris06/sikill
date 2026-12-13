@@ -1,28 +1,32 @@
 # Changelog
 
-## Unreleased
+## [0.3.1](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.1) · 2026-12-13
+
+[Native downloads](README.md#installation) · [Release assets and SHA-256 checksums](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.1)
+
+### Upgrading from v0.2.0
+
+- **Breaking JSON change:** [Migrate to `sources[]`](README.md#upgrading-json-consumers). Skill rows no longer represent individual installations. Pair and combination members now carry arrays of source IDs.
+- Download native builds for Linux x64 and ARM64 (glibc or musl), macOS Intel and Apple Silicon, or Windows x64. The Linux builds use the renderer for the target C library.
+
+### Imports and cache
 
 - Use a new file or an existing Sikill cache for `--db`. Sikill rejects unrelated databases. The first scan refreshes older entries. Later scans reread transcripts when cached facts are unreadable or a skill alias changes target.
 - [Named imports](README.md#local-agents-and-imports) stream gzip and Zstandard logs. Imports skip identifiable copied history and reject files that join two sessions. Explicit imports use the selected agent ID.
 - Pi imports preserve timestamps across branches. OpenCode counts usage once per assistant message, even when its parts arrive out of order. A truncated result or a tool card that only names a file no longer counts as a skill load.
-- Loading the same installation through a symbolic link preserves earlier checks. [Impact](docs/metrics.md#recommendations) uses the same exact comparisons for its recommendation and the supporting evidence.
-- Below 36 columns or 11 rows, the dashboard ignores navigation and file actions until you resize it. Press `Esc` to cancel a search before quitting with `q`.
+- Imports preserve child sessions. Muse tool events preserve usage and model identity. A damaged OpenClaw archive or Zed thread no longer hides readable records from the same database. Scan errors omit private paths.
 
-## [0.3.0](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.0) · 2026-12-13
-
-[Native downloads](README.md#installation) · [Release assets and SHA-256 checksums](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.0)
+### Reports and dashboard
 
 - Skills, Impact and Patterns group installations by name. Press `Enter` to see contributing sources. A task counts once per name. Recommendations still require evidence for one installation.
-- **Breaking JSON change:** [Migrate to `sources[]`](README.md#upgrading-json-consumers). Skill rows no longer represent individual installations. Pair and combination members now carry arrays of source IDs.
+- [Impact](docs/metrics.md#recommendations) opens on the exact comparison behind a review or explains which evidence is missing. Unknown outcomes never count as successes.
+- Loading the same installation through a symbolic link preserves earlier checks. A failing suite stays visible when another suite passes in the same command.
 - Press `w` for scan warnings grouped by agent and cause. Start with `--inspect` to [locate affected files](README.md#find-a-scan-warning). Only the interactive view can show these locations. JSON adds `diagnostics` without file paths.
-- Impact opens on the exact comparison behind a review or explains which evidence is missing. Unknown outcomes never count as successes.
-- A failing suite stays visible when another suite passes in the same command. Imports preserve child sessions and copied history boundaries. Muse tool events preserve usage and model identity. The first scan refreshes older cached facts.
-- A damaged OpenClaw archive or Zed thread no longer hides readable records from the same database. Scan errors omit private paths.
 
 - Use `1`–`5` or the arrow keys for Overview, Skills, Impact, Activity and Patterns. Use `Tab` or `Shift+Tab` within a tab. Press `f` in Impact for Needs review or in Pairs to exclude routine skills.
 - Overview shows the top five skills, review and unobserved counts, session duration and estimated cost. Press `2` for the full ranking.
 - Removed the Stats tab. Press `4` for Daily and `Enter` on a date for hourly loads. The JSON activity fields are unchanged.
-- Download native builds for Linux x64 and ARM64 (glibc or musl), macOS Intel and Apple Silicon, or Windows x64. The Linux builds use the renderer for the target C library.
+- Below 36 columns or 11 rows, the dashboard ignores navigation and file actions until you resize it. Press `Esc` to cancel a search before quitting with `q`.
 
 ## [0.2.0](https://github.com/salmanfaris06/sikill/releases/tag/v0.2.0) · 2026-12-13
 
