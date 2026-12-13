@@ -150,6 +150,32 @@ test('Zed reads compressed native threads, skips imported threads and token-only
   });
 });
 
+test('Zed keeps both readable threads around a damaged compressed thread', async () => {
+  await fixture(db => {
+    db.run('CREATE TABLE threads (id TEXT, data BLOB, data_type TEXT)');
+    const insert = db.query("INSERT INTO threads VALUES (?,?,'zstd')");
+    const thread = Bun.zstdCompressSync(JSON.stringify({ messages: [
+      { timestamp: now, User: { content: prompt } },
+      { timestamp: now + 1, Agent: {
+        content: [{ ToolUse: tool }], tool_results: { a: { is_error: false, content: instructions } },
+      } },
+    ] }));
+    insert.run('first', thread);
+    insert.run('broken', Buffer.from('not compressed'));
+    insert.run('last', thread);
+  }, async file => {
+    const original = await Bun.file(file).bytes();
+    let warnings = 0;
+    const sessions = await databaseSessions('zed', file, undefined, () => warnings++);
+    expect(sessions.map(s => [s.id, s.loads.map(load => [load.name, load.at])])).toEqual([
+      ['first', [['audit', now + 1]]], ['last', [['audit', now + 1]]],
+    ]);
+    expect(sessions.map(s => s.tasks[0].loadCount)).toEqual([1, 1]);
+    expect(warnings).toBe(1);
+    expect(await Bun.file(file).bytes()).toEqual(original);
+  });
+});
+
 test('OpenClaw preserves event order and recovers signed archives without reading paths from events', async () => {
   const events = [
     { type: 'session', cwd: '/home/private/app', timestamp: now },
@@ -173,11 +199,57 @@ test('OpenClaw preserves event order and recovers signed archives without readin
     insert.run(0, events[0], null, null);
     insert.run(1, events[1], null, null);
     const archive = Bun.zstdCompressSync(events.join('\n'));
-    db.run("INSERT INTO session_transcript_archives VALUES ('old','zstd',?,?)", [archive, createHash('sha256').update(archive).digest('hex')]);
+    const digest = createHash('sha256').update(archive).digest('hex');
+    const add = db.query("INSERT INTO session_transcript_archives VALUES (?,'zstd',?,?)");
+    add.run('first', archive, digest);
+    add.run('invalid', archive, '0'.repeat(64));
+    add.run('last', archive, digest);
   }, async file => {
-    const sessions = await databaseSessions('openclaw', file);
-    expect(sessions.map(s => [s.id, s.loads[0]?.name])).toEqual([['live', 'audit'], ['old', 'audit']]);
+    const original = await Bun.file(file).bytes();
+    let warnings = 0;
+    const sessions = await databaseSessions('openclaw', file, undefined, () => warnings++);
+    expect(sessions.map(s => [s.id, s.loads.map(load => [load.name, load.at])])).toEqual([
+      ['live', [['audit', now + 1]]], ['first', [['audit', now + 1]]], ['last', [['audit', now + 1]]],
+    ]);
+    expect(warnings).toBe(1);
     expect(JSON.stringify(sessions)).not.toContain('/home/private');
+    expect(await Bun.file(file).bytes()).toEqual(original);
+  });
+});
+
+test('OpenClaw rejects damaged compressed bytes even with a matching digest and keeps malformed lines local', async () => {
+  await fixture(db => {
+    db.run('CREATE TABLE session_transcript_archives (session_id TEXT, encoding TEXT, archive_blob BLOB, archive_sha256 TEXT)');
+    const add = db.query("INSERT INTO session_transcript_archives VALUES (?,'zstd',?,?)");
+    const broken = Buffer.from('not compressed');
+    const partial = Bun.zstdCompressSync(`${JSON.stringify({ role: 'user', content: prompt, timestamp: now })}\n{broken`);
+    for (const [id, blob] of [['broken', broken], ['partial', partial]] as const) {
+      add.run(id, blob, createHash('sha256').update(blob).digest('hex'));
+    }
+  }, async file => {
+    const original = await Bun.file(file).bytes();
+    let warnings = 0;
+    const sessions = await databaseSessions('openclaw', file, undefined, () => warnings++);
+    expect(sessions).toMatchObject([{ id: 'partial', incomplete: true, loads: [], tasks: [{ at: now }] }]);
+    expect(warnings).toBe(1);
+
+    const controller = new AbortController();
+    const reason = new SyntaxError('Stopped');
+    await expect(databaseSessions('openclaw', file, controller.signal, () => controller.abort(reason))).rejects.toBe(reason);
+    expect(await Bun.file(file).bytes()).toEqual(original);
+  });
+});
+
+test('OpenClaw still rejects an invalid live stream instead of skipping individual events', async () => {
+  await fixture(db => {
+    db.run('CREATE TABLE transcript_events (session_id TEXT, event_zstd BLOB, event_utf8_bytes INTEGER)');
+    db.run("INSERT INTO transcript_events VALUES ('live',?,1)", [Bun.zstdCompressSync('{}')]);
+  }, async file => {
+    const original = await Bun.file(file).bytes();
+    let warnings = 0;
+    await expect(databaseSessions('openclaw', file, undefined, () => warnings++)).rejects.toThrow('Invalid transcript size.');
+    expect(warnings).toBe(0);
+    expect(await Bun.file(file).bytes()).toEqual(original);
   });
 });
 

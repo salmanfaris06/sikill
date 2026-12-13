@@ -34,4 +34,6 @@ The cache and report omit conversation text, commands, tool output and absolute 
 
 Absent default directories are normal. A missing explicit session directory or an invalid OMP session header adds a scan warning. A malformed line in an otherwise usable session can leave its loads visible but mark the session incomplete. [Report tests](../test/report.test.ts) distinguish scan-wide `warnings` from `incompleteSessions` with loads in the selected scope.
 
+Sikill skips an OpenClaw archive if its digest fails or it cannot decode the payload. It also skips a Zed thread it cannot decode. Each skipped record adds one warning. Other sessions in the same database still count. If every record fails and the agent has no other source, its status is `unreadable`. A readable but unsupported database remains `unrecognized`. A failed live event stream or SQLite read still affects the whole file.
+
 A permission error at an explicit session root stops the scan. A failed automatically discovered source does not block other agents. The CLI reports an unhandled failure on stderr and exits with status 1. The [dashboard keeps the last successful report](../test/tui.test.ts) if a reload fails. Press `r` to retry the requested period and project, or `Esc` to return to the previous report.

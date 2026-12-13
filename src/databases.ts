@@ -311,13 +311,21 @@ function* openClaw(rows: Iterable<Row>): Records {
   }
 }
 
-function* archive(row: Row): Records {
-  const blob = row.archive_blob;
-  if (blob instanceof Uint8Array && typeof row.archive_sha256 === 'string' &&
-      createHash('sha256').update(blob).digest('hex') !== row.archive_sha256.toLowerCase()) {
-    throw new SyntaxError('Invalid transcript archive digest.');
+// Only independently stored transcripts can be skipped. Live events share parser state.
+function decodeRecord(value: unknown, encoding: unknown, warn?: () => void, sha256?: unknown) {
+  if (value instanceof Uint8Array && typeof sha256 === 'string' &&
+      createHash('sha256').update(value).digest('hex') !== sha256.toLowerCase()) {
+    warn?.();
+    return;
   }
-  const data = decode(blob, row.encoding);
+  try { return decode(value, encoding); }
+  catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    warn?.();
+  }
+}
+
+function* archive(data: string): Records {
   for (const match of data.matchAll(/[^\r\n]+/g)) {
     const event = json(match[0]);
     yield event ? object(event) : null;
@@ -428,7 +436,7 @@ function* antigravity(rows: Iterable<Row>): Records {
   }
 }
 
-export async function databaseSessions(agent: string, file: string, signal?: AbortSignal): Promise<Session[]> {
+export async function databaseSessions(agent: string, file: string, signal?: AbortSignal, warn?: () => void): Promise<Session[]> {
   signal?.throwIfAborted();
   const db = new Database(file, { readonly: true });
   const sessions: Session[] = [];
@@ -475,11 +483,14 @@ export async function databaseSessions(agent: string, file: string, signal?: Abo
         await parse(id, openClaw(rows), { model: window?.model, timestamp: window?.created_at });
       }
       for (const row of store.rows('session_transcript_archives', 'session_id encoding archive_blob', 'archive_sha256 created_at', 'session_id generation')) {
-        await parse(row.session_id, archive(row), { timestamp: row.created_at });
+        const data = decodeRecord(row.archive_blob, row.encoding, warn, row.archive_sha256);
+        if (data !== undefined) await parse(row.session_id, archive(data), { timestamp: row.created_at });
       }
     } else if (agent === 'zed') {
       for (const row of store.rows('threads', 'id data', 'data_type created_at updated_at folder_paths folder_paths_order parent_id')) {
-        const thread = object(json(decode(row.data, row.data_type ?? 'json')));
+        const data = decodeRecord(row.data, row.data_type ?? 'json', warn);
+        if (data === undefined) continue;
+        const thread = object(json(data));
         if (thread.imported || !Array.isArray(thread.messages)) continue;
         const paths = typeof row.folder_paths === 'string' ? row.folder_paths.split('\n') : [];
         const index = typeof row.folder_paths_order === 'string' ? parseInt(row.folder_paths_order, 10) : 0;

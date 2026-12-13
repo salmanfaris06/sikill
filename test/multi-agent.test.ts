@@ -32,6 +32,37 @@ async function fixture() {
   };
 }
 
+test('OpenClaw counts each rejected archive once and reports only surviving loads', async () => {
+  await using local = await fixture();
+  const options = {
+    sessions: { openclaw: { name: 'OpenClaw', sources: [{ dir: local.home, pattern: /^archives\.db$/ }] } },
+    database: local.database, roots: [],
+  };
+  const db = new Database(join(local.home, 'archives.db'), { create: true });
+  try {
+    db.run('CREATE TABLE unsupported (id TEXT)');
+    const unsupported = await scan(options);
+    expect(unsupported.agents).toMatchObject([{ status: 'unrecognized', files: 1, warnings: 0 }]);
+
+    db.run('CREATE TABLE session_transcript_archives (session_id TEXT, encoding TEXT, archive_blob BLOB, archive_sha256 TEXT)');
+    const insert = db.query('INSERT INTO session_transcript_archives VALUES (?,?,?,?)');
+    const payload = Buffer.from(jsonl(portable(at)));
+    insert.run('bad-digest', 'identity', payload, '0'.repeat(64));
+    insert.run('bad-compression', 'zstd', Buffer.from(secret), null);
+    const damaged = buildReport(await scan(options), 30, null, at);
+    expect(damaged.agents).toMatchObject([{ status: 'unreadable', files: 0, sessions: 0, loads: 0, warnings: 2 }]);
+    expect(damaged).toMatchObject({ warnings: 2, main: [] });
+
+    insert.run('a', 'identity', payload, null);
+    insert.run('z', 'identity', payload, null);
+    const mixed = buildReport(await scan(options), 30, null, at);
+    expect(mixed.agents).toMatchObject([{ status: 'observed', files: 1, sessions: 2, loads: 2, warnings: 2 }]);
+    expect(mixed.warnings).toBe(2);
+    expect(mixed.main).toMatchObject([{ name: 'audit', loads: 2, sessions: 2, refs: ['openclaw:a', 'openclaw:z'] }]);
+    expect(JSON.stringify([mixed, damaged])).not.toMatch(/bad-digest|bad-compression|sensitive-text|private|demo\/work|sikill-agents-/);
+  } finally { db.close(); }
+});
+
 test('every client can import a local transcript without colliding on session ID', async () => {
   await using local = await fixture();
   const catalog = agentSources(local.home, local.home, {}, 'linux');

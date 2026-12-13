@@ -204,7 +204,9 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
             }
             if (sqlite) {
               // A live WAL may change without changing the database stamp. Always read a fresh snapshot.
-              sessions = await databaseSessions(agent.id, file, signal);
+              const warnings = agent.warnings;
+              sessions = await databaseSessions(agent.id, file, signal, () => warn(agent));
+              if (!sessions.length && agent.warnings > warnings) continue;
             } else {
               const info = await stat(file, { bigint: true });
               const nested = !!source.nested || (agent.id === 'omp' && depth >= 2) || /(?:^|\/)subagents?\//i.test(name);
