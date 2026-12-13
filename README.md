@@ -304,6 +304,8 @@ Use `--agents` to inspect local history before choosing a filter. Repeat `--agen
 
 Press `f` again to clear the current filter. Switching views or tabs clears the search and the `f` filter, but keeps the period and project.
 
+The dashboard needs at least 36 columns and 11 rows. While the resize hint is visible, shortcuts cannot change the hidden view or open files. Press `Esc` to cancel an active search, then `q` to quit.
+
 **Skills → Unobserved** lists installed skills alphabetically, once per name. A load from any source in a main session or subagent removes that name for the selected period and project. Press `Enter` to see the installed sources.
 
 **Overview, Skills and Impact** show each skill name once per list. Press `Enter` for the source IDs and counts. If a task loaded two installations of `audit`, Impact counts one task. Recommendations still use evidence from one installation at a time.
@@ -405,7 +407,13 @@ To import local history for any agent, put one transcript per file in a separate
 bun run start --agent warp --sessions ./exports --skills ./skills --db ./stats.sqlite --json
 ```
 
-Use JSON arrays, an object with `messages`, or newline-delimited JSON (`.jsonl` or `.ndjson`). For a portable export, use a session header, user messages and confirmed skill deliveries. Replace the timestamp with the time each event occurred. Omit `path` if unknown. Never convert a request or a token count into `skill_loaded`.
+Without `--agent`, `--sessions` reads only OMP `.jsonl` files. With one `--agent ID`, Sikill assigns the import to that ID, even if the transcript names another provider. Named imports accept these formats:
+
+- For JSON (`.json` or `.chat`), use an array of events or an object with `messages`.
+- For `.jsonl` or `.ndjson`, put one event on each line. These files can also end in `.gz`, `.zst` or `.zstd`.
+- For a supported agent database (`.db`, `.sqlite` or `.sqlite3`), put a consistent copy in the import directory. Use a separate file for `--db`. That option selects the writable Sikill cache, not the history to import.
+
+For a portable transcript, use one session header per file. A second header can cause Sikill to skip the entire file. Use each event's actual time and omit `path` if unknown. Only use `skill_loaded` when the record contains the delivered instructions.
 
 ```jsonl
 {"type":"session","id":"example","cwd":"/work/demo","timestamp":"2026-12-01T09:00:00Z"}
@@ -421,6 +429,8 @@ Use **All time** in the terminal if these dates fall outside the 30-day JSON win
 | --- | --- |
 | Empty chart | Press `d` and select **All time**. Press `?` then `End` to see local agent data. Press `Esc`, `2`, then `Tab` for subagent activity. |
 | A warning persists after filtering | [Locate the affected file](#find-a-scan-warning). Filters do not change scan warnings. Press `r` after correcting the problem. |
+| Sikill rejects the file passed to `--db` | Leave that file intact. Choose a new cache filename outside the import directory and rerun the scan. See [cache recovery](docs/architecture.md#cache-and-refresh). |
+| A compressed export shows no loads | Supply one `--agent ID`. For `invalid-compression`, check the filename extension and try a fresh export. |
 | Agent appears but has no loads | Check its [status](docs/metrics.md#agent-status). For `usage-only`, import a transcript with instructions and timestamps. |
 | Claude Desktop reports `unrecognized` | The binary IndexedDB manifest identifies a store, not a verified load. Use retained Code or Cowork JSONL, or import an export. |
 | No comparison in Impact | Check for a known project, task type, model and measured outcomes. A baseline must come from the same agent. |

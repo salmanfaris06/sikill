@@ -18,9 +18,21 @@ A file's location does not always determine its owner. For [shared stores](../RE
 
 The scanner scopes session references to their agent before aggregation. [Duplicate handling](metrics.md#period-and-project) stops an archive and its live copy from inflating totals. The [report](../src/report.ts) also includes the agent in the comparison key, so a task from one client cannot supply another client's baseline.
 
+## Transcript boundaries
+
+The [file reader](../src/files.ts) decompresses gzip and Zstandard logs as it reads lines. It reads a JSON array or an object with `messages` as a single document. The wrapper supplies session metadata, including child and fork markers. A Jcode journal continues its snapshot, not a separate session.
+
+The [transcript adapter](../src/transcript.ts) keeps generated event IDs separate from IDs in the source. One source event can expand into several entries. If it marks the end of copied history, the parser skips all of them. A second session header cannot complete a pending read from the first session. See the [branch and import tests](../test/transcript.test.ts).
+
+Native readers keep tool calls separate from assistant usage. For example, the [OpenCode reader](../src/databases.ts) processes each tool part but reports usage only once per message ID. This matters when parts from different messages interleave.
+
 ## Cache and refresh
 
-SQLite stores [derived facts](adr/0001-cache-derived-facts.md) under a hashed scan scope and file path. The scope separates agents and source patterns. A cache hit requires a matching extraction version, inventory alias mapping, file size, modification time, change time and child-session flag. If cached JSON cannot be parsed, Sikill reads the original transcript again. Live SQLite sources bypass this cache because their write-ahead logs can change independently. After a complete directory walk the scanner removes rows for missing files in that scope. An unreadable directory prevents this cleanup.
+The [session cache](../src/cache.ts) is the writable SQLite file selected by `--db`. Sikill initializes a new file or checks that the existing database has only the expected cache schema. If the schema differs, choose a new filename. Do not delete or repurpose the rejected database.
+
+Sikill keys [derived facts](adr/0001-cache-derived-facts.md) by hashed scan scope and file path. A cache hit requires a matching extraction version, inventory alias mapping, file size, modification time, change time and child-session flag. If the cached JSON is unreadable or lacks a string session ID, a loads array or a tasks array, Sikill reparses that transcript. This does not repair a damaged database or recover a missing transcript.
+
+Live SQLite sources bypass the cache because their write-ahead logs can change independently. After a complete directory walk the scanner removes rows for missing files in that scope. An unreadable directory prevents this cleanup.
 
 Changing the period or project rebuilds the report from the in-memory snapshot. Pressing `r` rescans the directories and rebuilds the inventory. A change to either half of a Jcode snapshot and journal invalidates their shared entry. See the [cache tests](../test/scan.test.ts) and [multi-agent integration tests](../test/multi-agent.test.ts).
 

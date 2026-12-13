@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Use a new file or an existing Sikill cache for `--db`. Sikill rejects unrelated databases. The first scan refreshes older entries. Later scans reread transcripts when cached facts are unreadable or a skill alias changes target.
+- [Named imports](README.md#local-agents-and-imports) stream gzip and Zstandard logs. Imports skip identifiable copied history and reject files that join two sessions. Explicit imports use the selected agent ID.
+- Pi imports preserve timestamps across branches. OpenCode counts usage once per assistant message, even when its parts arrive out of order. A truncated result or a tool card that only names a file no longer counts as a skill load.
+- Loading the same installation through a symbolic link preserves earlier checks. [Impact](docs/metrics.md#recommendations) uses the same exact comparisons for its recommendation and the supporting evidence.
+- Below 36 columns or 11 rows, the dashboard ignores navigation and file actions until you resize it. Press `Esc` to cancel a search before quitting with `q`.
+
 ## [0.3.0](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.0) · 2026-12-13
 
 [Native downloads](README.md#installation) · [Release assets and SHA-256 checksums](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.0)

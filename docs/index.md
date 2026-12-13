@@ -9,7 +9,9 @@
 | Where does Sikill look for my agent? | [Agent IDs and local stores](../README.md#supported-agents) and [shared stores](../README.md#shared-stores) |
 | Why is an agent listed without any loads? | [Agent status](metrics.md#agent-status) and [data gaps](metrics.md#data-gaps) |
 | Which file triggered a warning, and what can I do? | [Find a scan warning](../README.md#find-a-scan-warning) or [try a synthetic warning](development.md#inspect-a-synthetic-warning) |
-| How do I import a transcript without scanning other history? | [Local agents and imports](../README.md#local-agents-and-imports) |
+| Which formats can I import, and which agent gets credit? | [Local agents and imports](../README.md#local-agents-and-imports) and [shared stores](../README.md#shared-stores) |
+| What if Sikill rejects my cache? | [Troubleshooting](../README.md#troubleshooting) and [cache recovery](architecture.md#cache-and-refresh) |
+| Why did a second skill load clear a test result? | [Installations and task outcomes](metrics.md#what-qualifies-as-an-outcome) |
 | Which keys open Daily, filters or a skill's history? | [Keyboard shortcuts](../README.md#keyboard-shortcuts) |
 | How do a load, a session and a task differ? | [Sikill vocabulary](../CONTEXT.md) |
 | Why do the chart, ranking and Unobserved list show different counts? | [Counting rules](metrics.md) |
@@ -23,6 +25,7 @@
 | Task | Read |
 | --- | --- |
 | Reproduce a problem without reading personal logs | [Development and isolated data](development.md) |
+| Check a repeat scan against a fresh cache | [Compare cached and fresh reports](development.md#compare-cached-and-fresh-reports) |
 | Follow a value from a log into the dashboard or JSON | [Architecture](architecture.md) |
 | Add a reader or change how sessions are attributed | [Discovery and attribution](architecture.md#discovery-and-attribution) and [adapter tests](development.md#test-an-agent-adapter) |
 | Understand why extraction changes can require a rescan | [Decision 0001: cache derived facts](adr/0001-cache-derived-facts.md) |

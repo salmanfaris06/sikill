@@ -43,7 +43,23 @@ $report.main | Select-Object name, sessions, loads
 $report.unused | Select-Object name
 ```
 
-Expect `audit` with one session and one load. Only `format` should be in `unused`. There is no measured outcome. Run the export again with the same `$inputs` to exercise [cache reuse](architecture.md#cache-and-refresh).
+Expect `audit` with one session and one load. Only `format` should be in `unused`. There is no measured outcome.
+
+## Compare cached and fresh reports
+
+Keep the same PowerShell window open. Repeat the scan with the existing cache, then change only the cache filename. Keep both databases outside `$sessions`.
+
+```powershell
+$warm = bun run start @inputs --json | ConvertFrom-Json
+$freshInputs = @('--sessions', $sessions, '--skills', $skills, '--db', (Join-Path $demo 'fresh.sqlite'))
+$fresh = bun run start @freshInputs --json | ConvertFrom-Json
+foreach ($scan in @($warm, $fresh)) {
+    $scan.main | Select-Object name, sessions, loads, refs
+    $scan.coverage | Select-Object tasks, observed
+}
+```
+
+Both reports should show `audit`, one session (`demo`), one load, one task and zero observed outcomes. Compare these fields rather than the report time. The [cache tests](../test/scan.test.ts) also change a link target and damage a cached entry without editing the original log. See [cache recovery](architecture.md#cache-and-refresh) for the expected behavior.
 
 ## Check a named import
 
@@ -93,7 +109,8 @@ Remove-Item -LiteralPath $demo -Recurse
 ## Test an agent adapter
 
 1. Reproduce the client's directory layout under a temporary home. Check the [registry tests](../test/agents.test.ts) for platform-specific paths. Use a synthetic database or transcript with the native record structure.
-2. Run discovery and an explicit import separately. A portable `skill_loaded` event tests the shared format, not the native reader. Include an unsuccessful or partial result and verify it contributes no load.
-3. Repeat the scan with a warm cache. Compare the agent ID, project, session references and load timestamps. Check that neither the cache nor the report contains the test prompt, absolute paths or tool output.
+2. Run discovery and a named import separately. In a shared store, verify the recorded owner during discovery and the selected ID during import. A portable `skill_loaded` event tests the shared format, not the native reader.
+3. Pair a complete result with an omitted or truncated one. Only the complete result should count. For a copied conversation, include a load before the fork and one after it. Only the new load should count.
+4. Repeat the scan with a warm cache. Compare the agent ID, project, session references and load timestamps. Check that neither the cache nor the report contains the test prompt, absolute paths or tool output.
 
 Use the temporary directory pattern in [the integration tests](../test/multi-agent.test.ts) or the in-memory renderer in [the terminal tests](../test/tui.test.ts). Choose checks from the [verification table](../CONTRIBUTING.md#verify-the-change). For a distributable build, follow the [release procedure](release.md).

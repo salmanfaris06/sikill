@@ -10,7 +10,8 @@ The dashboard starts with all projects and 30 days. Press `d` for 7, 30 or 90 da
 
 - A 7-day period starts at local midnight six days ago and ends at report time, inclusive. All history removes the lower bound. Future loads never count.
 - A project ID combines the working directory's final name with a hash of its normalized path. Use the full ID to distinguish directories with the same name. JSON `projects` lists projects from the scan, even those without loads in the period.
-- Session IDs are scoped to the agent. OMP keeps its original IDs and uses the first copy in the project selection. Other agents use `agent:id` references. For overlapping stores, Sikill keeps the copy with more verified loads, preferring complete evidence and then more tasks on ties. It skips identifiable copied history and repeated entry IDs.
+- Session IDs are scoped to the agent. OMP keeps its original IDs and uses the first copy in the project selection. Other agents use `agent:id` references. For overlapping non-OMP stores, Sikill keeps the copy with more verified loads, preferring complete evidence and then more tasks on ties.
+- Sikill skips repeated entry IDs and copied history through the event marked by `forkedAt`, including that event. If the event is missing, Sikill cannot tell where the new work starts. It marks the session incomplete and excludes the unresolved history.
 - OMP treats logs nested at least two directories below the session root as subagents. Other agents can use dated directories for main sessions. Sikill uses explicit subagent metadata and known child locations instead of applying OMP's depth rule to those agents.
 
 ## Agent status
@@ -43,7 +44,7 @@ Each accepted load increments one counter in `via`:
 | `autoload` | A hidden subagent `skill-prompt` with instructions and no user attribution. |
 | `unknown` | A valid prompt, an explicit delivery with instructions or a completed skill tool with instructions, without a known delivery method. This is independent of an unknown source. |
 
-An allowlist, a directory listing or a supporting file is not a load. Sikill excludes entries marked out of context and rejects failed, partial, pruned, truncated or conflicting reads.
+A path on a tool card, a directory listing or a request to use a skill does not show that the instructions arrived. Sikill excludes entries marked out of context and rejects failed, partial, pruned, truncated or conflicting reads. An imported `skill_loaded` event with `[content omitted]` or `[output truncated]` instead of instructions does not count, even without an error flag.
 
 ### Unobserved and JSON `unused`
 
@@ -106,7 +107,11 @@ For example, 3 observed tasks out of 5 give 60% coverage. If only 2 have readabl
 
 ### What qualifies as an outcome
 
-Loading a new distinct skill clears earlier outcomes and check counts for that task. Reloading the same skill does not. A check must start and finish in the same task with the same skill set. Sikill recognizes selected standalone Bash commands. Compound commands such as `bun test && bun run build`, named services and results still running in the background do not qualify.
+A check must start and finish in the same task with the same set of installations. Adding a new `(name, source)` clears earlier outcomes, checks, retries and recoveries. Reloading an installation already in the set preserves them.
+
+For example, a task loads `audit`, passes a test, then loads `audit` through a symbolic link to the same file. Both loads count and the test result stays. If the link points to a different installation, both loads still count, but the task needs a new test result. The ranking still has one row for `audit`.
+
+Sikill recognizes selected standalone Bash commands. Compound commands such as `bun test && bun run build`, named services and results still running in the background do not qualify.
 
 | Indicator | Evidence |
 | --- | --- |
@@ -114,13 +119,14 @@ Loading a new distinct skill clears earlier outcomes and check counts for that t
 | `tests` | Only the last completed test command counts. If any suite reports a failure, the command's test result is adverse, even if later suites pass. A pass requires at least one passing test and a summary showing zero failures. Missing or unusable output clears the earlier result. |
 | `correction` | Explicit English or Indonesian feedback on the previous answer. A correction is adverse and takes precedence over later approval. Silence or a new request is not approval. |
 
-A successful test command can leave `tests` unknown. A task with both lint and test results counts once in `observed`, but once in each indicator's denominator.
+A successful test command can leave `tests` unknown. For example, a summary with only skipped tests does not count as a pass. A reported suite failure counts even when the runner never reaches an individual test. A task with both lint and test results counts once in `observed`, but once in each indicator's denominator.
 
 ## Time, cost and checks
 
 Each `main[].impact.metrics` entry has its own `total` and `known` task count. The dashboard shows `total / known`. A measured zero counts. If `known` is zero, the average is unavailable. A task need not have a known outcome to supply a metric.
 
 - `tokens` and `cost` cover assistant replies across the whole task. Sikill uses total tokens when available, otherwise input, output and reported cache reads and writes. A directly linked usage record can fill missing values. If a reply still lacks a value, that task's total for that metric is unknown.
+- OpenCode can split one reply into several parts. Sikill counts that message's usage once, even if another message appears between its parts. A standalone tool call does not count as another assistant reply.
 - `durationMs` runs from the request to the last recorded assistant or matched tool activity. `toolCalls` counts calls, not only successful results. These measures describe the whole task, not an individual skill's share.
 - `checks` counts completed checks after the final skill set loaded. A `retry` starts after a failure of the same kind, not in parallel before that failure. `retries` counts completed retries. `recoveries` counts successful retries that replace a failure.
 
@@ -155,6 +161,8 @@ Only **exact** comparisons affect `main[].sources[].recommendation`. Each side m
 | Prioritize fixes | `improve` | The same indicator triggers review in at least two different projects. |
 
 For B, 4 failed tasks out of 10 with A+B versus 2 out of 10 with A gives 40% minus 20% = **+20 percentage points**. B enters **Impact → Needs review** (`3`, then `f`). If the baseline has 9 measured tasks and 1 unknown, that comparison cannot trigger review. A single-project filter cannot produce `improve`.
+
+When exact comparisons exist, **Gather evidence** shows the one with the fewest missing measurements across both sides. Extra measurements on one side cannot fill a gap on the other. For example, 12 with and 7 without still need 3 without. A similar match cannot close that gap.
 
 Both `review` and `improve` appear in Needs review. Open the details and inspect the referenced sessions before changing a skill. A harder task may prompt more loads. Matching the observed skill set does not control for difficulty. Sikill never disables a skill.
 

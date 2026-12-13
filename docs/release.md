@@ -20,7 +20,7 @@ Keep the Windows executable and license ZIP available under their original names
 ## Choose the revision
 
 1. Use a clean Windows x64 checkout with Bun and Git. Confirm the release commit is on the intended remote branch and has passed the [checks for the changes](../CONTRIBUTING.md#verify-the-change).
-2. Match the version in [package.json](../package.json) to a dated [changelog entry](../CHANGELOG.md). The tag is `v` plus that version. Check [existing releases](https://github.com/salmanfaris06/sikill/releases) and tags before choosing it. Never move an existing release tag.
+2. Verify that the release revision moves the applicable **Unreleased** notes into a dated [changelog entry](../CHANGELOG.md) for the version in [package.json](../package.json). Check that it covers rescan requirements and changes to accepted inputs. The tag is `v` plus that version. Check [existing releases](https://github.com/salmanfaris06/sikill/releases) and tags before choosing it. Never move an existing release tag.
 3. Record the full commit ID. Build from that revision in a fresh checkout so earlier builds cannot leave unrelated notices in `dist/licenses`.
 
 ## Build and inspect
@@ -46,6 +46,8 @@ $warp.main[0].refs
 ```
 
 Compare the skill names, counts and warnings with the source reports. Expect one observed Warp session and one load. The OMP reference is `demo`; the named import is `warp:demo`. Do not run discovery against personal history to verify a release.
+
+The binary just read a cache populated by the source checkout. Repeat the [cache comparison](development.md#compare-cached-and-fresh-reports) with `.\dist\sikill.exe` instead of `bun run start`. Change `fresh.sqlite` to `binary.sqlite` so the binary creates its own cache. Expect the same counts and references.
 
 Check that the [synthetic warning](development.md#inspect-a-synthetic-warning) returns the same `diagnostics` in the binary and source reports. Verify that `--inspect` does not expose the synthetic filename in redirected output.
 

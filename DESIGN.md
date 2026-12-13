@@ -8,7 +8,7 @@ Overview shows the scope, active tab, totals, chart, top five skills and availab
 | --- | --- |
 | 80×24 | Scope, navigation, daily chart when there are loads, ranked rows and keyboard hints. |
 | 36×11 | Scope, active tab, essential counts, selection and a way back or out. Drop the chart and secondary columns before the primary count. |
-| Below 36 columns or 11 rows | A resize hint. During search, show how to cancel it. |
+| Below 36 columns or 11 rows | Only the resize hint. Accept `Esc` to cancel an active search or `q` to quit outside search. |
 
 Reserve a cell at each side. At 20 rows or more the dashboard adds space between sections. Keep the footer in view when lists scroll. In narrow navigation, `‹` and `›` indicate tabs outside the viewport. See [screen layout](src/tui.tsx) and [navigation](src/ui/termcn.tsx).
 
@@ -20,7 +20,7 @@ In Impact, the coverage bar compares tasks with observed outcomes to all tasks f
 
 Overview, Skills and Impact show one row per name, without provider labels or source numbers. Details use a compact summary, section dividers and right-aligned values. Stack long values below their labels rather than clipping IDs. Skills lists sessions and loads by source. Impact lists observed tasks and the recommendation for each source. Identify the source behind the opening evidence.
 
-Impact details open with the exact comparison behind **Review**. For **Prioritize fixes**, show the same indicator in two different projects, with separate counts and differences. Show task outcomes and averages next, then full exact and similar matches before exploratory comparisons. A difference in rates does not establish a cause.
+Impact details open with the exact comparison behind **Review**. For **Prioritize fixes**, show the same installation and indicator in two different projects, with separate counts and differences. Use the [report's recommendation](src/impact.ts) rather than selecting evidence again in the view. Show task outcomes and averages next, then full exact and similar matches before exploratory comparisons. A difference in rates does not establish a cause.
 
 **Gather evidence** explains the first gap for the selected skill: no qualifying tasks, no measured outcomes, missing grouping details or no exact comparison. If exact comparisons exist, show the one missing the fewest measurements to reach 10 on each side. Keep the first on ties. Show measured task counts before long group labels. Do not combine groups or count unknown outcomes.
 
@@ -68,4 +68,4 @@ The first scan centers the `sikill` wordmark in OpenTUI's `tiny` font above the 
 
 Motion is limited to scan progress and the Overview chart's color transition. `--no-motion` or `SIKILL_REDUCED_MOTION=1` starts with static feedback. `m` toggles motion outside search. All values and actions must remain available with motion off.
 
-For a change, use the [terminal verification checklist](CONTRIBUTING.md#verify-the-change) with synthetic data. Include a wide name, two labels that collide, an empty view and a resize while a row is selected.
+For a change, use the [terminal verification checklist](CONTRIBUTING.md#verify-the-change) with synthetic data. Include a wide name, two labels that collide and an empty view. Shrink the terminal below the minimum with a warning location selected. Press an arrow key, `Enter`, `o` and `c`. No folder should open and the clipboard should stay unchanged. Restore the window and verify that the same location is selected.

@@ -6,7 +6,9 @@ Sikill measures skill usage and task outcomes in local coding agent history. See
 
 **Agent ID**: The identifier used by `--agent` and JSON. It names a client or a [provider attribution](README.md#shared-stores). It does not identify a person or a subagent.
 
-**Discovery**: Finding history in known local stores. An **import** replaces discovery with a directory supplied through `--sessions`.
+**Discovery**: Finding history in known local stores. An **import** replaces discovery with a directory supplied through `--sessions`. A **named import** assigns the history to one explicit agent ID.
+
+**Session cache**: A local copy of facts derived from transcripts. Sikill can rebuild it from the original history. It is not a backup of that history.
 
 **Transcript**: An ordered record of events in a conversation. A **usage mirror** records activity such as token totals without the instructions needed to establish a **load**.
 
@@ -23,6 +25,8 @@ Sikill measures skill usage and task outcomes in local coding agent history. See
 **Installation**: A **skill** at one **source**. Different installations can have different instructions and recommendations.
 
 **Source**: The location of a **skill**'s main instruction file, represented by an identifier. An unknown source means the log did not identify that location.
+
+**Alias**: Another path to the same instruction file, such as a symbolic link in the **inventory**. Two paths to the same file do not make two installations of the same skill.
 
 **Inventory**: The skills Sikill finds in the configured directories at scan time. It does not describe what was available in an earlier **session**.
 
