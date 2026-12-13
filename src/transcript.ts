@@ -1,7 +1,7 @@
 import { digest, projectKey, skillName } from './identity';
 import type { Session } from './model';
 import { parseSession } from './parse';
-import { expandRecord } from './formats';
+import { expandRecord, museToolCall } from './formats';
 import { failed, object, partial, type RecordData } from './records';
 
 const empty: RecordData = {};
@@ -226,10 +226,17 @@ export async function parseTranscript(agent: string, records: Records, fallbackI
           yield { type: 'session', id: safeId(sessionId, fallbackId), cwd: '?', timestamp: at };
           started = true;
         }
+        if (row.role === museToolCall) {
+          if (typeof row.call_id !== 'string' || !row.call_id) continue;
+          recognized = true;
+          yield entry({ type: 'message', message: { role: 'toolCalls', content: [call(row, row.call_id)] } }, at);
+          continue;
+        }
         // Pi-family records already have a branch graph. Do not flatten forks or replay inherited entries.
         if ((row.parentId !== undefined && typeof row.id === 'string' && typeof row.type === 'string'
           && (row.type === 'message' && row.message || ['model_change', 'thinking_level_change', 'custom', 'compaction',
             'branch_summary', 'session_info', 'label'].includes(row.type))) || row.type === 'custom_message' || row.type === 'model_usage') {
+          if (agent === 'muse' && msg.role === 'toolCalls') continue;
           recognized = true;
           const prompt = msg.role === 'user' ? injected(content(msg.content)) : undefined;
           if (prompt) yield { ...row, ...prompt };

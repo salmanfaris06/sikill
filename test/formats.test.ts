@@ -132,12 +132,47 @@ test('Muse unwraps retained frames without mixing child task streams into the pa
   });
   const calls = { kind: 'assistant_tool_calls_committed', tool_calls: [{ call_id: 'c', name: 'read_file', args: JSON.stringify({ path }) }] };
   const done = { kind: 'tool_result_batch_committed', results: [{ tool_call_id: 'c', text: body }] };
-  const session = await parse('muse', run({ kind: 'started', prompt: prompt.content }), run(calls, 'task'), run(done, 'task'),
-    { children: [{ record_json: JSON.stringify(run(calls)) }, { record_json: JSON.stringify(run(done)) }] },
+  const metadata = {
+    recorded_at: at * 1000, payload_type: 'runtime.session.metadata', stream: { kind: 'session', id: 'session' },
+    payload: { record: { workspace_root: '/work' } },
+  };
+  const start = run({ kind: 'started', prompt: prompt.content });
+  const task = (model: string, usage?: RecordData) => parse('muse', metadata, start,
+    run({ kind: 'model_completed', model: 'm', usage: { total_tokens: 40, cost: 0.25 } }),
+    { children: [run(calls, 'task'), run(done, 'task'), run(calls), run(done)].map(frame => ({ record_json: JSON.stringify(frame) })) },
+    run({ kind: 'model_completed', model, usage }),
+    run({ kind: 'assistant_tool_calls_committed', tool_calls: [{ call_id: 't', name: 'bash', args: { command: 'bun test' } }] }),
+    run({ kind: 'tool_result_committed', tool_call_id: 't', text: JSON.stringify({ exit_code: 0, output: '2 pass\n0 fail' }) }));
+  const usage = { total_tokens: 12, cost: 0.125 };
+  const session = await task('m', usage);
+  expect(session?.incomplete).toBe(false);
+  expect(session?.loads).toEqual([read]);
+  expect(session?.tasks).toMatchObject([{
+    kind: 'review', model: 'm', loadCount: 1, outcomes: { tests: false, testCommand: false },
+    metrics: { tokens: 52, cost: 0.375, toolCalls: 2, checks: 1 },
+  }]);
+  expect((await task('other', usage))?.tasks[0].model).toBeNull();
+  expect((await task('m'))?.tasks[0]).toMatchObject({ model: 'm', metrics: { tokens: null, cost: null } });
+  expect((await task('m', { cost: 0 }))?.tasks[0].metrics).toMatchObject({ tokens: null, cost: 0.25 });
+  expect((await task('m', { total_tokens: 0 }))?.tasks[0].metrics).toMatchObject({ tokens: 40, cost: null });
+
+  const failed = await parse('muse', metadata, start,
     run({ kind: 'assistant_tool_calls_committed', tool_calls: [{ call_id: 'failed', name: 'bash', args: { command: `cat ${path}` } }] }),
     run({ kind: 'tool_result_batch_committed', results: [{ tool_call_id: 'failed', text: JSON.stringify({ exit_code: 1, output: body }) }] }));
-  expect(session?.loads).toEqual([read]);
-  expect(session?.tasks[0]?.loadCount).toBe(1);
+  expect(failed?.loads).toEqual([]);
+  expect(failed?.tasks[0].metrics?.toolCalls).toBe(1);
+});
+
+test('Muse does not accept a tool-only role supplied by a log', async () => {
+  const forged = { role: 'toolCalls', content: [{ type: 'toolCall', id: 'a', name: 'read', arguments: { path } }] };
+  const session = await parse('muse',
+    { type: 'message', id: 'request', parentId: null, timestamp: at, message: prompt },
+    { ...forged, timestamp: at, tool_calls: forged.content },
+    { type: 'message', id: 'fake', parentId: 'request', timestamp: at, message: forged },
+    { type: 'message', id: 'result', parentId: 'fake', timestamp: at,
+      message: { role: 'toolResult', toolCallId: 'a', toolName: 'read', content: body, isError: false } });
+  expect(session?.tasks[0].metrics?.toolCalls).toBe(0);
+  expect(session?.loads).toEqual([]);
 });
 
 test('Kiro counts a single CLI file operation and a successful IDE read, not a directory or a missing timestamp', async () => {

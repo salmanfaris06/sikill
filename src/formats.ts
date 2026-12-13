@@ -141,6 +141,9 @@ function* dsh(row: RecordData) {
   }
 }
 
+// Only the adapter can supply this role. A string in a transcript cannot impersonate it.
+export const museToolCall = Symbol('Muse tool call');
+
 function* muse(row: RecordData) {
   const stream = object(row.stream);
   const payload = object(row.payload);
@@ -153,7 +156,9 @@ function* muse(row: RecordData) {
     if (event.kind === 'started' && event.prompt) yield { role: 'user', sessionId: stream.id, content: event.prompt, timestamp };
     else if (event.kind === 'model_completed') yield { role: 'assistant', model: event.model, usage: event.usage, timestamp };
     else if (event.kind === 'assistant_tool_calls_committed') {
-      for (const tool of items(event.tool_calls)) yield call(tool.call_id, tool.name, tool.args, timestamp);
+      for (const tool of items(event.tool_calls)) {
+        yield { role: museToolCall, call_id: tool.call_id, name: tool.name, args: tool.args, timestamp };
+      }
     } else if (event.kind === 'tool_result_batch_committed' || event.kind === 'tool_results_committed') {
       for (const item of items(event.results)) yield museResult(item, timestamp, failed(event));
     } else if (event.kind === 'tool_result' || event.kind === 'tool_result_committed') {

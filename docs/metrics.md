@@ -105,7 +105,7 @@ Loading a new distinct skill clears earlier outcomes and check counts for that t
 | Indicator | Evidence |
 | --- | --- |
 | `testCommand`, `lint`, `typecheck`, `build` | Last completed command of each kind. A tool error, timeout or nonzero exit code is adverse. |
-| `tests` | A readable summary from the final completed test command. A reported failure is adverse. A pass requires at least one passing test and no reported failures. A missing or unusable final summary clears the earlier result. |
+| `tests` | Only the last completed test command counts. If any suite reports a failure, the command's test result is adverse, even if later suites pass. A pass requires at least one passing test and a summary showing zero failures. Missing or unusable output clears the earlier result. |
 | `correction` | Explicit English or Indonesian feedback on the previous answer. A correction is adverse and takes precedence over later approval. Silence or a new request is not approval. |
 
 A successful test command can leave `tests` unknown. A task with both lint and test results counts once in `observed`, but once in each indicator's denominator.

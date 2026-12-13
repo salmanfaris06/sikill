@@ -53,13 +53,14 @@ test('cache excludes private text and keeps local skills and subagents separate 
     expect(JSON.stringify(report)).not.toContain(secret);
     expect(report.subagents[0].refs).toEqual(['sub']);
     expect(report.unused.map(s => s.name)).toEqual(['extra']);
-    expect(await scan(options)).toEqual(first);
     // Same file and timestamps, but a legacy parser failed to see the skill.
     const old = new Database(database);
     try {
-      old.run(`UPDATE cache SET stamp = '3:' || substr(stamp, 3), facts = '{"id":"stale"}'`);
+      old.run(`UPDATE cache SET stamp = '4:' || substr(stamp, 3), facts = json_set(facts, '$.loads', json('[]'))`);
     } finally { old.close(true); }
-    expect(await scan(options)).toEqual(first);
+    const reparsed = await scan(options);
+    expect(reparsed).toEqual(first);
+    expect(await scan(options)).toEqual(reparsed);
     expect(await Bun.file(file).text()).toBe(input);
     const db = new Database(database, { readonly: true });
     try {

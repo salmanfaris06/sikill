@@ -277,3 +277,96 @@ test('CLI isolates imports, filters local sources, lists evidence and rejects am
     expect(bad.stderr.toString()).not.toContain(local.home);
   }
 });
+
+for (const { name, ancestry, childId, copiedAt } of [
+  { name: 'main', ancestry: {} },
+  { name: 'task', ancestry: { forkTrigger: 'task' }, childId: 'shared' },
+  { name: 'sidechain', ancestry: { isSidechain: true, agentId: 'child' }, childId: 'child' },
+  { name: 'subagent', ancestry: { source: { subagent: true, extra: secret } }, childId: 'shared' },
+  { name: 'fork point', ancestry: { forkedAt: 'old' }, copiedAt: at },
+  { name: 'parent session', ancestry: { parentSession: 'parent' }, copiedAt: at - 1000 },
+  { name: 'branch', ancestry: { branchOf: 'parent' }, copiedAt: at - 1000 },
+]) {
+  test(`Pi ${name} ancestry agrees across wrapped JSON, arrays and JSONL`, async () => {
+    await using local = await fixture();
+    const header = { type: 'session', id: 'shared', cwd: '/demo/work', timestamp: at, ...ancestry };
+    const prompt = (id: string, parentId: string | null, timestamp: number) => ({
+      type: 'message', id, parentId, timestamp,
+      message: { role: 'user', content: `<skill name="${id}" location="${path}">\n${secret}\n</skill>\nReview changes` },
+    });
+    const messages = copiedAt === undefined ? [prompt('audit', null, at)]
+      : [prompt('old', null, copiedAt), prompt('audit', 'old', at)];
+    const rows = [header, ...messages];
+    for (const [file, data] of [
+      ['wrapped/session.json', JSON.stringify({ ...header, messages })],
+      ['array/session.json', JSON.stringify(rows)],
+      ['lines/session.jsonl', jsonl(rows)],
+    ]) {
+      await local.put(file, data);
+      const dir = join(local.home, dirname(file));
+      const sessions = { pi: { name: 'Pi', sources: [{ dir, pattern: /\.jsonl?$/ }] } };
+      const options = { sessions, database: local.database, roots: [], explicit: true };
+      const first = await scan(options);
+      const id = `pi:${childId ?? 'shared'}`;
+      expect(first.sessions).toMatchObject([{
+        id, project: projectKey('/demo/work'), subagent: !!childId, incomplete: false,
+        loads: [{ name: 'audit', at, via: 'command' }], tasks: [{ at, kind: 'review', loadCount: 1 }],
+      }]);
+      const report = buildReport(first, 30, null, at);
+      expect(report.agents).toMatchObject([{ files: 1, sessions: 1, loads: 1 }]);
+      expect(report.mainSessions).toBe(childId ? 0 : 1);
+      expect(report.activity.total).toBe(childId ? 0 : 1);
+      expect(report.coverage.tasks).toBe(childId ? 0 : 1);
+      expect(childId ? report.main : report.subagents).toEqual([]);
+      expect(childId ? report.subagents : report.main).toMatchObject([{ refs: [id], loads: 1 }]);
+      expect(await scan(options)).toEqual(first);
+      expect(JSON.stringify(report)).not.toMatch(/sensitive-text|private|demo\/work|sikill-agents-/);
+    }
+    const db = new Database(local.database, { readonly: true });
+    try {
+      const facts = db.query('SELECT * FROM cache').all();
+      expect(facts).toHaveLength(3);
+      expect(JSON.stringify(facts)).not.toMatch(/sensitive-text|private|demo\/work|sikill-agents-/);
+    } finally { db.close(); }
+  });
+}
+
+test('Muse committed calls preserve a measured exact comparison across scans', async () => {
+  await using local = await fixture();
+  for (const id of ['loaded', 'baseline']) {
+    const stream = { kind: 'session', id };
+    const recorded_at = at * 1000;
+    const run = (event: object) => ({ stream, recorded_at, payload_type: 'runtime.session', payload: { kind: 'run', event } });
+    const completion = run({ kind: 'model_completed', model: 'm', usage: { total_tokens: 12, cost: 0.125 } });
+    const rows = [
+      { stream, recorded_at, payload_type: 'runtime.session.metadata', payload: { record: { workspace_root: '/demo/work' } } },
+      run({ kind: 'started', prompt: `Review ${secret}` }),
+    ];
+    if (id === 'loaded') rows.push(completion,
+      run({ kind: 'assistant_tool_calls_committed', tool_calls: [{ call_id: 'r', name: 'read_file', args: { path } }] }),
+      run({ kind: 'tool_result_committed', call_id: 'r', text: secret }));
+    rows.push(completion,
+      run({ kind: 'assistant_tool_calls_committed', tool_calls: [{ call_id: 't', name: 'bash', args: { command: 'bun test' } }] }),
+      run({ kind: 'tool_result_committed', call_id: 't', text: '2 pass\n0 fail' }));
+    await local.put(`muse/${id}.jsonl`, jsonl(rows));
+  }
+  const sessions = { muse: { name: 'Muse', sources: [{ dir: join(local.home, 'muse'), pattern: /\.jsonl$/ }] } };
+  const options = { sessions, database: local.database, roots: [], explicit: true };
+  const first = await scan(options);
+  const report = buildReport(first, 30, null, at);
+  expect(report.coverage).toMatchObject({ tasks: 1, eligible: 1, incomplete: 0 });
+  const row = report.main[0];
+  expect(row).toMatchObject({ loads: 1, review: false, impact: { recommendation: 'insufficient' } });
+  expect(row.comparisons.find(c => c.indicator === 'tests')).toMatchObject({
+    match: 'exact', model: 'm', review: false,
+    withSkill: { known: 1, bad: 0, refs: ['muse:loaded'] },
+    baseline: { known: 1, bad: 0, refs: ['muse:baseline'] },
+  });
+  expect(buildReport(await scan(options), 30, null, at)).toEqual(report);
+  const db = new Database(local.database, { readonly: true });
+  try {
+    const facts = db.query('SELECT * FROM cache').all();
+    expect(facts).toHaveLength(2);
+    expect(JSON.stringify([report, facts])).not.toMatch(/sensitive-text|private|demo\/work|sikill-agents-|bun test|2 pass/);
+  } finally { db.close(); }
+});

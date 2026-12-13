@@ -46,20 +46,23 @@ export function checkKind(command: unknown): Check | null {
 
 // A successful shell exit alone is never evidence that tests passed.
 export function testSummary(output: string): boolean | undefined {
-  let passed = 0;
-  let failed: number | undefined;
+  let passed = false;
+  let noFailures = false;
   for (const [line] of output.replace(/\x1b\[[\d;]*m/g, '').matchAll(/[^\r\n]+/g)) {
     const count = /^\s*(?:(\d+) (pass|fail)|# (pass|fail)\s+(\d+))\s*$/.exec(line);
     if (count) {
       const value = Number(count[1] ?? count[4]);
-      if ((count[2] ?? count[3]) === 'fail') failed = value;
-      else passed = value;
+      if ((count[2] ?? count[3]) === 'fail') {
+        if (value > 0) return true;
+        noFailures = true;
+      } else passed ||= value > 0;
       continue;
     }
     // Jest, Vitest, pytest and cargo summaries (not individual test names).
     if (!/^\s*(?:Tests(?::|\s)\s*\d+ |(?:=+\s*)?\d+ (?:passed|failed|errors?|skipped)\b.*\bin \d|test result: (?:ok|FAILED)\.)/i.test(line)) continue;
-    passed = Number(/\b(\d+) passed\b/i.exec(line)?.[1] ?? 0);
-    failed = /\b[1-9]\d* (?:failed|errors?)\b/i.test(line) ? 1 : 0;
+    if (/\b[1-9]\d* (?:failed|errors?)\b/i.test(line)) return true;
+    noFailures = true;
+    passed ||= Number(/\b(\d+) passed\b/i.exec(line)?.[1] ?? 0) > 0;
   }
-  return failed ? true : failed === 0 && passed > 0 ? false : undefined;
+  return passed && noFailures ? false : undefined;
 }

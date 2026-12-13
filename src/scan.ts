@@ -210,7 +210,7 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
             } else {
               const info = await stat(file, { bigint: true });
               const nested = !!source.nested || (agent.id === 'omp' && depth >= 2) || /(?:^|\/)subagents?\//i.test(name);
-              let stamp = `4:${info.size}:${info.mtimeNs}:${info.ctimeNs}:${Number(nested)}`;
+              let stamp = `5:${info.size}:${info.mtimeNs}:${info.ctimeNs}:${Number(nested)}`;
               if (journal) {
                 const side = await stat(journal, { bigint: true });
                 stamp += `:${side.size}:${side.mtimeNs}:${side.ctimeNs}`;

@@ -271,6 +271,43 @@ test('distinguish command success from test results, missing summaries and backg
   expect(session?.tasks[0]?.metrics).toMatchObject({ toolCalls: 6, checks: 4, retries: 1, recoveries: 1 });
 });
 
+test('keep failures across suites in one command and require a measured pass', async () => {
+  const failure = 'test result: FAILED. 0 passed; 1 failed;';
+  const pass = 'test result: ok. 2 passed; 0 failed;';
+  for (const [runner, output, tests, truncated] of [
+    ['cargo test', `${failure}\n${pass}`, true],
+    ['cargo test', `${pass}\n${failure}`, true],
+    ['cargo test', `${pass}\ntest result: ok. 0 passed; 0 failed;`, false],
+    ['bun test', '0 pass\n1 fail\n2 pass\n0 fail', true],
+    ['bun test', '2 pass\n0 fail\n0 pass\n0 fail', false],
+    ['node --test', '# pass 1\n# fail 1\n# pass 2\n# fail 0', true],
+    ['bun test', '0 pass\n0 fail', undefined],
+    ['bun test', '2 pass', undefined],
+    ['bun test', '', undefined],
+    ['cargo test', failure, undefined, true],
+  ] as const) {
+    const session = await parseSession(journal([
+      command, assistant(call('a', 'bash', runner)), result('a', 'bash', output, { details: { truncated } }),
+    ]), false);
+    const task = session?.tasks[0];
+    expect(task?.metrics?.checks).toBe(1);
+    expect(task?.outcomes).toEqual(tests === undefined ? { testCommand: false } : { testCommand: false, tests });
+  }
+});
+
+test('replace the previous test result on each completed command', async () => {
+  for (const output of ['2 pass\n0 fail', 'No summary']) {
+    const session = await parseSession(journal([
+      command,
+      assistant(call('a', 'bash', 'bun test')), result('a', 'bash', '1 fail', { isError: true }),
+      assistant(call('b', 'bash', 'bun test')), result('b', 'bash', output),
+    ]), false);
+    expect(session?.tasks[0]?.metrics?.checks).toBe(2);
+    expect(session?.tasks[0]?.outcomes).toEqual(output === 'No summary'
+      ? { testCommand: false } : { testCommand: false, tests: false });
+  }
+});
+
 test('recognize explicit corrections and approvals in English and Indonesian but ignore synthetic instructions', async () => {
   for (const [reply, bad] of [['Hasil sebelumnya masih salah.', true], ["That didn't work.", true],
   ['Sudah sesuai.', false], ['That fixed it!', false], ['Tambahkan filter', undefined]] as const) {

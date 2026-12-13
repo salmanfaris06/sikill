@@ -32,10 +32,13 @@ async function* records(file: string, signal?: AbortSignal) {
     if (Array.isArray(data)) { yield* data; return; }
     const row = object(data);
     if (Array.isArray(row.messages)) {
+      const subagent = object(row.source).subagent;
       yield {
         type: 'session', id: row.sessionId ?? row.session_id ?? row.id, cwd: row.cwd ?? row.workspace_root ?? row.working_dir,
         provider: row.provider_key ?? row.provider,
-        timestamp: row.startTime ?? row.timestamp ?? row.createdAt, model: row.model
+        timestamp: row.startTime ?? row.timestamp ?? row.createdAt, model: row.model,
+        isSidechain: row.isSidechain, agentId: row.agentId, source: subagent === undefined ? undefined : { subagent },
+        forkTrigger: row.forkTrigger, forkedAt: row.forkedAt, parentSession: row.parentSession, branchOf: row.branchOf,
       };
       yield* row.messages;
     } else yield row;
