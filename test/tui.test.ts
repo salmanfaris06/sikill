@@ -3,11 +3,17 @@ import '../src/libc';
 import { createTestRenderer } from '@opentui/core/testing';
 import { runTui } from '../src/tui';
 import { buildReport } from '../src/report';
+import { scanIssues } from '../src/diagnostics';
+import { Inspection } from '../src/inspect';
+import { join, resolve } from 'node:path';
 import type { GetReport, Snapshot } from '../src/model';
 
 const at = new Date(2026, 4, 15, 14, 30).getTime();
 const data: Snapshot = {
-  inventory: [], warnings: 2, sessions: [{
+  inventory: [], warnings: 2, diagnostics: [
+    { agent: 'omp', code: 'invalid-header', count: 1, ...scanIssues['invalid-header'] },
+    { agent: null, code: 'skill-yaml', count: 1, ...scanIssues['skill-yaml'] },
+  ], sessions: [{
     project: 'proyek-a', id: 'sesi-a', subagent: false, durationMs: null, cost: null, incomplete: false,
     tasks: [], loads: [
       { name: 'audit', source: 'global', at, via: 'command' },
@@ -18,9 +24,9 @@ const data: Snapshot = {
 };
 const getReport: GetReport = async (days, project) => buildReport(data, days, project, at);
 
-async function terminal(get: GetReport = getReport, motion = false) {
+async function terminal(get: GetReport = getReport, motion = false, inspection?: Inspection) {
   const ui = await createTestRenderer({ width: 100, height: 28, kittyKeyboard: true });
-  const closed = runTui(get, { renderer: ui.renderer, motion });
+  const closed = runTui(get, { renderer: ui.renderer, motion, inspection });
   return {
     ...ui, closed,
     async frame(...keys: string[]) {
@@ -95,7 +101,7 @@ test('Impact counts unique tasks, shows pair evidence and follows the selected p
   expect(await ui.frame('ESCAPE', 'TAB', 'RETURN')).toContain('This pair also counts');
 });
 
-test('project filters use full IDs while lists hide unambiguous project and source hashes', async () => {
+test('project filters use full IDs while lists hide skill sources and unambiguous project hashes', async () => {
   const project = 'demo#01234567';
   const source = '.agents#0123456789';
   const sample: Snapshot = {
@@ -105,9 +111,8 @@ test('project filters use full IDs while lists hide unambiguous project and sour
   };
   await using ui = await terminal(async (days, selected) => buildReport(sample, days, selected, at));
   const overview = await ui.waitForFrame(text => text.includes('audit'));
-  expect(overview).toContain('.agents');
-  expect(overview).not.toContain('#012345');
-  expect(await ui.frame('3')).not.toContain('#012345');
+  expect(overview).not.toMatch(/\.agents|#012345/);
+  expect(await ui.frame('3')).not.toMatch(/\.agents|#012345/);
   expect(await ui.frame('RETURN')).toContain(source);
   await ui.frame('ESCAPE', '4');
   for (const key of ['TAB', 'TAB', 'p']) {
@@ -122,7 +127,7 @@ test('project filters use full IDs while lists hide unambiguous project and sour
   expect(await ui.frame('RETURN')).toContain(project);
 });
 
-test('same-name projects and skills stay distinguishable and independently selectable', async () => {
+test('same-name projects filter the merged skill and its sources independently', async () => {
   const sample: Snapshot = {
     ...data, sessions: ['a', 'b'].map(letter => ({
       ...data.sessions[0], id: letter, project: `demo#${letter.repeat(8)}`,
@@ -131,22 +136,27 @@ test('same-name projects and skills stay distinguishable and independently selec
   };
   await using ui = await terminal(async (days, selected) => buildReport(sample, days, selected, at));
   const overview = await ui.waitForFrame(text => text.includes('audit'));
-  expect(overview).toContain('.omp#aaaaaaaaaa');
-  expect(overview).toContain('.omp#bbbbbbbbbb');
-  const menu = await ui.frame('p');
+  expect(overview).toMatch(/2 sessions.*1 skill.*2 loads/);
+  expect(overview).not.toContain('.omp');
+  const details = await ui.frame('RETURN');
+  expect(details).toContain('.omp#aaaaaaaaaa');
+  expect(details).toContain('.omp#bbbbbbbbbb');
+  const menu = await ui.frame('ESCAPE', 'p');
   expect(menu).toContain('demo#aaaaaaaa');
   expect(menu).toContain('demo#bbbbbbbb');
   const filtered = await ui.frame('END', 'RETURN');
   expect(filtered).toContain('30 days · demo#bbbbbbbb');
   expect(filtered).toMatch(/1 session.*1 skill.*1 load.*1 active day/);
   expect(filtered).not.toContain('.omp#');
-  expect(await ui.frame('RETURN')).toContain('.omp#bbbbbbbbbb');
+  const selected = await ui.frame('RETURN');
+  expect(selected).toContain('.omp#bbbbbbbbbb');
+  expect(selected).not.toContain('.omp#aaaaaaaaaa');
 });
 
-test('Main, Subagents and Impact distinguish same-name sources and return to the selected installation', async () => {
+test('Main, Subagents and Impact list one row per name and show every source in details only', async () => {
   const sources = ['.omp#1234567890', '.omp#1234567891', '.agents#1234567892', '?'];
   const sample: Snapshot = {
-    ...data, warnings: 0, sessions: [false, true].flatMap(subagent =>
+    ...data, warnings: 0, diagnostics: [], sessions: [false, true].flatMap(subagent =>
       [...sources, subagent ? '.agents#1234567893' : '.omp#1234567894'].map((source, i) => ({
         ...data.sessions[0], subagent, id: `${subagent}-${i}`,
         loads: [{ name: i < sources.length ? 'go' : 'solo', source, at, via: 'read' as const }],
@@ -155,31 +165,25 @@ test('Main, Subagents and Impact distinguish same-name sources and return to the
   const report = buildReport(sample, 30, null, at);
   await using ui = await terminal(async () => report);
   await ui.waitForFrame(text => text.includes('solo'));
-  const selected = (text: string) => text.match(/^\s*› +(?:\d+ +)?((?:go|solo).*)$/m)?.[1].trimEnd();
   for (const [width, height] of [[80, 24], [36, 11]]) {
     ui.resize(width, height);
     for (const key of ['2', 'TAB', '3']) {
-      const rows = key === 'TAB' ? report.subagents : report.main;
-      const labels = new Set<string>();
-      for (const [i, row] of rows.entries()) {
-        const frame = await ui.frame(i ? 'ARROW_DOWN' : key);
-        const label = selected(frame)!;
-        expect(label).toStartWith(row.name);
-        if (row.name === 'go') labels.add(label);
-        else {
-          expect(label).not.toMatch(/#|\[|:/);
-          if (width === 36 || key === '3') expect(label).not.toMatch(/\.omp|\.agents/);
-        }
-        const detail = await ui.frame('RETURN');
-        expect(detail).toContain(`Source: ${row.source === '?' ? 'Unknown' : row.source}`);
-        expect(selected(await ui.frame('ESCAPE'))).toBe(label);
-      }
-      expect(labels.size).toBe(sources.length);
+      const frame = await ui.frame(key);
+      expect(frame).toContain('1/2');
+      expect(frame).toMatch(/›.*go\s/);
+      expect(frame).not.toMatch(/\.omp|\.agents|\[\d+\]|Source/);
+      const detail = await ui.frame('RETURN') + await ui.frame('ARROW_DOWN');
+      for (const id of sources) expect(detail).toContain(id === '?' ? 'Unknown' : id);
+      expect(await ui.frame('ESCAPE')).toBe(frame);
+      const next = await ui.frame('ARROW_DOWN');
+      expect(next).toMatch(/›.*solo\s/);
+      expect(await ui.frame('RETURN')).toContain(key === 'TAB' ? '.agents#1234567893' : '.omp#1234567894');
+      expect(await ui.frame('ESCAPE')).toBe(next);
     }
   }
 });
 
-test('Impact keeps a second source selected and its ordinal stable across filtering and resizing', async () => {
+test('Impact filters the merged name and shows which installation triggered review', async () => {
   const sources = ['.omp#abcdef1234', '.omp#abcdef1235'];
   const sample: Snapshot = {
     ...data, sessions: Array.from({ length: 31 }, (_, i) => {
@@ -193,21 +197,22 @@ test('Impact keeps a second source selected and its ordinal stable across filter
     }),
   };
   await using ui = await terminal(async (days, project) => buildReport(sample, days, project, at));
-  await ui.waitForFrame(text => text.includes(sources[0]));
+  await ui.waitForFrame(text => text.includes('go'));
   ui.resize(36, 11);
-  expect(await ui.frame('3')).toMatch(/› go\[2\]\s+10\/10\s+100%\s+! Review/);
-  expect(await ui.frame('f')).toContain('› go[2]');
+  expect(await ui.frame('3')).toMatch(/› go\s+21\/21\s+100%\s+! Review/);
+  expect(await ui.frame('f')).toContain('› go');
   ui.resize(80, 24);
-  expect(await ui.frame()).toContain('› go[2]');
-  expect(await ui.frame('RETURN')).toContain(sources[1]);
-  expect(await ui.frame('ESCAPE', 'f', 'ARROW_DOWN')).toContain('› go[1]');
-  ui.resize(36, 11);
-  expect(await ui.frame('RETURN')).toContain(sources[0]);
+  expect(await ui.frame()).toContain('› go');
+  const detail = await ui.frame('RETURN');
+  expect(detail).toContain(`Source: ${sources[1]}`);
+  expect(detail).toMatch(/\.omp#abcdef1235\s+10\/10 · Review/);
+  expect(detail).toMatch(/\.omp#abcdef1234\s+11\/11 · Keep for now/);
+  expect(await ui.frame('ESCAPE', 'f')).toMatch(/› go.*21\/21/);
 });
 
 test('Unobserved counts names once and excludes loads from any source or subagent in scope', async () => {
   const sample: Snapshot = {
-    warnings: 0,
+    warnings: 0, diagnostics: [],
     inventory: ['audit', 'build', 'docs', 'lint'].flatMap(name =>
       ['.omp', '.agents'].map(provider => ({ name, source: `${provider}#${name}`, project: null }))),
     sessions: [
@@ -347,7 +352,7 @@ test('nested views wrap in both directions, keep the active selection and expose
   }
 });
 
-test('Patterns distinguishes same-name members and shows zero observed tasks separately from missing evidence', async () => {
+test('Patterns merges identical names and reveals all contributing sources in details', async () => {
   const sample: Snapshot = {
     ...data, sessions: ['a', 'b'].map(letter => ({
       ...data.sessions[0], id: letter,
@@ -360,12 +365,84 @@ test('Patterns distinguishes same-name members and shows zero observed tasks sep
   };
   await using ui = await terminal(async (days, project) => buildReport(sample, days, project, at));
   await ui.waitForFrame(text => text.includes('audit'));
+  for (const [width, height] of [[80, 24], [36, 11]]) {
+    ui.resize(width, height);
+    for (const key of ['5', 'TAB']) {
+      const frame = await ui.frame(key);
+      expect(frame.match(/audit \+ test/g)).toHaveLength(1);
+      expect(frame).not.toMatch(/\.omp|global|#[ab]{10}|\[\d+\]/);
+      if (width === 80) {
+        expect(frame).toMatch(/audit \+ test\s+─+\s+0\s+2\s+2/);
+        expect(frame).toContain('0 observed  2 unknown');
+      } else expect(frame).toMatch(/audit \+ test\s+2\s+2/);
+      const detail = await ui.frame('RETURN', 'END', 'ARROW_UP', 'ARROW_UP', 'ARROW_UP');
+      expect(detail).toContain('audit · .omp#aaaaaaaaaa');
+      expect(detail).toContain('.omp#bbbbbbbbbb');
+      expect(detail).toContain('test · global');
+      expect(await ui.frame('ESCAPE')).toBe(frame);
+    }
+  }
+});
+
+test('Pairs excludes routine names across sources without merging different full sets', async () => {
+  const sample: Snapshot = {
+    ...data, warnings: 0, diagnostics: [], sessions: Array.from({ length: 10 }, (_, i) => {
+      const names = i === 0 ? ['audit', 'test'] : i === 1 ? ['audit', 'test', 'lint'] : ['audit'];
+      return {
+        ...data.sessions[0], id: `case-${i}`,
+        loads: names.map(name => ({ name, source: name === 'audit' && i % 2 === 0 ? '.omp#aaaaaaaaaa' : '.agents#bbbbbbbbbb', at, via: 'read' as const })),
+        tasks: [{ at, firstLoad: 0, loadCount: names.length, kind: 'review', model: 'm', outcomes: {} }],
+      };
+    }),
+  };
+  const report = buildReport(sample, 30, null, at);
+  const json = JSON.stringify(report);
+  await using ui = await terminal(async () => report);
+  await ui.waitForFrame(text => text.includes('audit'));
   ui.resize(80, 24);
-  for (const key of ['5', 'TAB']) {
-    const frame = await ui.frame(key);
-    expect(frame).toMatch(/audit:\.omp#aaaaaaaaaa \+ test\s+─+\s+0\s+1\s+1/);
-    expect(frame).toContain('audit:.omp#bbbbbbbbbb + test');
-    expect(frame).toContain('0 observed  1 unknown');
+  const pairs = await ui.frame('5');
+  expect(pairs).toMatch(/audit \+ test\s+─+\s+0\s+2\s+2/);
+  expect(pairs).toMatch(/audit \+ lint\s+─/);
+  expect(pairs).not.toMatch(/\.omp|\.agents/);
+  const filtered = await ui.frame('f');
+  expect(filtered).toContain('lint + test');
+  expect(filtered).not.toContain('audit');
+  const combinations = await ui.frame('TAB');
+  expect(combinations).toMatch(/audit \+ test\s+─/);
+  expect(combinations).toMatch(/audit \+ lint \+ test\s+─/);
+  expect(combinations).not.toMatch(/\.omp|\.agents|\[\d+\]/);
+  expect(JSON.stringify(report)).toBe(json);
+});
+
+test('Impact shows the closest source-specific evidence gap before a wide project name', async () => {
+  const project = '文'.repeat(48) + '#12345678';
+  const sample: Snapshot = {
+    ...data, warnings: 0, diagnostics: [], sessions: Array.from({ length: 31 }, (_, i) => {
+      const source = i < 11 ? '.omp#1111111111' : '.omp#2222222222';
+      const loads = i < 21 ? [{ name: 'audit', source, at, via: 'read' as const }] : [];
+      return {
+        ...data.sessions[0], id: `private-session-${i}`, project: i < 11 ? 'other' : project, loads,
+        tasks: [{
+          at, firstLoad: loads.length ? 0 : null, loadCount: loads.length, model: 'm', kind: 'review',
+          outcomes: i === 30 ? {} : { tests: false }
+        }],
+      };
+    }),
+  };
+  await using ui = await terminal(async (days, selected) => buildReport(sample, days, selected, at));
+  await ui.waitForFrame(text => text.includes('audit'));
+  for (const [width, height] of [[80, 24], [36, 11]]) {
+    ui.resize(width, height);
+    const selected = await ui.frame('3');
+    expect(selected).toContain('1/1');
+    expect(selected).toContain('21/21');
+    const detail = await ui.frame('RETURN');
+    expect(detail).toContain('Exact · Test results');
+    expect(detail.replace(/\s+/g, ' ')).toContain('Measured: 10 with, 9 without. Need 10 each.');
+    expect(detail).not.toContain('private-session');
+    expect(detail).toContain('Esc back');
+    expect(detail).toContain('Source: .omp#2222222222');
+    expect(await ui.frame('ESCAPE')).toBe(selected);
   }
 });
 
@@ -395,11 +472,10 @@ test('Needs review filters Impact without changing report coverage or losing tas
     expect(detail).toContain('Exact · Test results');
     expect(detail).not.toContain('Exploratory');
     expect(detail).toContain('Esc back');
-    if (width === 80) {
-      expect(detail).toContain('With skill: 10/10 (100%)');
-      expect(detail).toContain('Without skill: 0/10 (0%)');
-      expect(detail).toContain('+100 percentage points');
-    }
+    expect(detail).toMatch(/With skill:?[ ]+10\/10 \(100%\)/);
+    expect(detail).toMatch(/Without skill:?[ ]+0\/10 \(0%\)/);
+    expect(detail).toContain('+100 percentage points');
+    expect(detail).toContain('Project: proyek-a');
     const end = (await ui.frame('END')).replace(/\s+/g, ' ');
     expect(end).toContain('Difference in adverse outcome rates: +100 percentage points');
     expect(end).toContain('Esc back');
@@ -426,6 +502,73 @@ test('Help distinguishes usage mirrors from loaded skills at both terminal sizes
     expect(help).toContain('pi · 3 loads');
     expect(await ui.frame('ESCAPE')).toContain('audit');
   }
+});
+
+test('scan warnings keep selection across resizing and rescans, then clear resolved details', async () => {
+  for (const [width, height] of [[80, 24], [36, 11]]) {
+    let scans = 0;
+    await using ui = await terminal(async (days, project, refresh) => {
+      if (refresh) scans++;
+      const diagnostics = scans === 1 ? data.diagnostics : scans === 2 ? [data.diagnostics[1]] : [];
+      return buildReport({ ...data, diagnostics, warnings: diagnostics.length }, days, project, at);
+    });
+    await ui.waitForFrame(text => text.includes('audit'));
+    ui.resize(width, height);
+    expect(await ui.frame('2', 'END')).toContain('qdpro');
+    const panel = await ui.frame('w', 'END');
+    expect(panel).toContain('Scan diagnostics');
+    expect(panel).toContain('2 warnings');
+    expect(panel).toMatch(/› Skills\s+Invalid skill YAML\s+1/);
+    const detail = await ui.frame('RETURN');
+    expect(detail).toContain('Report impact');
+    expect(detail).toContain('Recorded loads');
+    expect(await ui.frame('END')).toContain('Suggested action');
+    await ui.frame('r');
+    expect(await ui.frame('HOME')).toContain('Invalid skill YAML');
+    expect(await ui.frame('ESCAPE')).toMatch(/› Skills\s+Invalid skill YAML/);
+    ui.resize(width === 80 ? 36 : 80, height === 24 ? 11 : 24);
+    expect(await ui.frame('RETURN', 'r')).toContain('No scan warnings');
+    expect(await ui.frame('RETURN')).toContain('No scan warnings');
+    expect(await ui.frame('ESCAPE', 'RETURN')).toContain('Details · qdpro');
+  }
+});
+
+test('local inspection follows the selected file, never a replacement at the same index', async () => {
+  const root = resolve('private-root', 'sessions');
+  const actions: string[] = [];
+  const inspection = new Inspection();
+  inspection.perform = async (key, file) => {
+    actions.push(`${key}:${file.path}`);
+    return 'Action received';
+  };
+  let names = ['one.jsonl', '二.jsonl'];
+  await using ui = await terminal(async (days, project) => {
+    const group = { ...data.diagnostics[0], count: names.length };
+    for (const name of names) inspection.record(group, root, join(root, name), 'No readable session header.');
+    return buildReport({ ...data, warnings: names.length, diagnostics: names.length ? [group] : [] }, days, project, at);
+  }, false, inspection);
+  await ui.waitForFrame(text => text.includes('audit'));
+  ui.resize(80, 24);
+  expect(await ui.frame('w', 'RETURN', 'END')).toMatch(/› .*二\.jsonl/);
+  expect(await ui.frame('o')).toContain('Action received');
+  ui.resize(36, 11);
+  const detail = await ui.frame('RETURN');
+  expect(detail).toContain('二.jsonl');
+  expect(detail).toContain('No readable session header.');
+  expect(detail).not.toContain(root);
+  expect(await ui.frame('END')).toContain('Suggested action');
+  names.reverse();
+  await ui.frame('r');
+  await ui.frame('c');
+  expect(actions).toEqual(['o', 'c'].map(key => `${key}:${join(root, '二.jsonl')}`));
+  names = ['one.jsonl'];
+  expect(await ui.frame('r')).toContain('Affected locations: 1');
+  expect(await ui.frame()).not.toContain('二.jsonl');
+  names = [];
+  expect(await ui.frame('r')).toContain('No scan warnings');
+  await ui.frame('c', 'o');
+  expect(actions).toHaveLength(2);
+  expect(await ui.frame('ESCAPE')).toContain('audit');
 });
 
 test('the applied period stays distinct from the cursor on a narrow terminal', async () => {

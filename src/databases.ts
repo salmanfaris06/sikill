@@ -146,8 +146,10 @@ function* openCode(rows: Iterable<Row>): Records {
     }
     if (role && role !== 'assistant') continue;
     if (first && (part || (Array.isArray(message.content) ? message.content.length : message.content) || message.tool_calls)) {
-      yield { role: 'assistant', model, timestamp, tokens: message.tokens, cost: message.cost,
-        providerID: message.providerID, path: message.path, tool_calls: message.tool_calls };
+      yield {
+        role: 'assistant', model, timestamp, tokens: message.tokens, cost: message.cost,
+        providerID: message.providerID, path: message.path, tool_calls: message.tool_calls
+      };
     }
     for (const item of part ? [object(part)] : blocks(message.content)) {
       if (item.type !== 'tool') continue;
@@ -170,8 +172,10 @@ function* hermes(rows: Iterable<Row>): Records {
       const success = body.success === true || body.is_error === false ||
         (typeof body.total_lines === 'number' && body.truncated === false);
       const output = body.content ?? body.output ?? (body.success == null ? content : undefined);
-      yield { ...result(row.tool_call_id, output, error ? true : success ? false : undefined, timestamp),
-        truncated: body.truncated || body.truncated_lines, exitCode: body.exit_code };
+      yield {
+        ...result(row.tool_call_id, output, error ? true : success ? false : undefined, timestamp),
+        truncated: body.truncated || body.truncated_lines, exitCode: body.exit_code
+      };
     } else if (role === 'user' || role === 'assistant') {
       const calls = json(row.tool_calls);
       if (Array.isArray(calls)) for (const item of blocks(calls)) {
@@ -312,16 +316,18 @@ function* openClaw(rows: Iterable<Row>): Records {
 }
 
 // Only independently stored transcripts can be skipped. Live events share parser state.
-function decodeRecord(value: unknown, encoding: unknown, warn?: () => void, sha256?: unknown) {
+type RecordWarning = (code: 'archive-digest' | 'record-decode') => void;
+
+function decodeRecord(value: unknown, encoding: unknown, warn?: RecordWarning, sha256?: unknown) {
   if (value instanceof Uint8Array && typeof sha256 === 'string' &&
-      createHash('sha256').update(value).digest('hex') !== sha256.toLowerCase()) {
-    warn?.();
+    createHash('sha256').update(value).digest('hex') !== sha256.toLowerCase()) {
+    warn?.('archive-digest');
     return;
   }
   try { return decode(value, encoding); }
   catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
-    warn?.();
+    warn?.('record-decode');
   }
 }
 
@@ -436,7 +442,7 @@ function* antigravity(rows: Iterable<Row>): Records {
   }
 }
 
-export async function databaseSessions(agent: string, file: string, signal?: AbortSignal, warn?: () => void): Promise<Session[]> {
+export async function databaseSessions(agent: string, file: string, signal?: AbortSignal, warn?: RecordWarning): Promise<Session[]> {
   signal?.throwIfAborted();
   const db = new Database(file, { readonly: true });
   const sessions: Session[] = [];
@@ -502,7 +508,7 @@ export async function databaseSessions(agent: string, file: string, signal?: Abo
       // Early Octofriend stores had input_history only. Never treat it as a conversation.
       const nodes = store.columns('tree_nodes');
       if (!nodes.has('created_at') || !store.columns('trees').has('name') ||
-          !store.columns('history_items').has('llm_ir_id') || !store.columns('llm_irs').has('json')) return [];
+        !store.columns('history_items').has('llm_ir_id') || !store.columns('llm_irs').has('json')) return [];
       const sql = `SELECT t.name AS session_id, n.id, n.parent_id, n.created_at, i.json
         FROM tree_nodes n JOIN trees t ON t.id=n.tree_id
         JOIN history_items h ON h.id=n.history_item_id JOIN llm_irs i ON i.id=h.llm_ir_id

@@ -27,9 +27,9 @@ function timestamp(raw: unknown): number | null {
   return typeof ms === 'number' && ms >= 0 && ms <= 8.64e15 ? ms : null;
 }
 
-function sessionHeader(entry: Fields, nested: boolean): Session | null {
-  if (typeof entry.id !== 'string' || !/^[a-zA-Z0-9][\w.-]{0,127}$/.test(entry.id)) return null;
-  if (typeof entry.cwd !== 'string' || !entry.cwd.trim() || /[\x00-\x1f]/.test(entry.cwd)) return null;
+function sessionHeader(entry: Fields, nested: boolean): Session | string {
+  if (typeof entry.id !== 'string' || !/^[a-zA-Z0-9][\w.-]{0,127}$/.test(entry.id)) return 'Missing or invalid session id.';
+  if (typeof entry.cwd !== 'string' || !entry.cwd.trim() || /[\x00-\x1f]/.test(entry.cwd)) return 'Missing or invalid working directory (cwd).';
   return {
     id: entry.id, project: projectKey(entry.cwd), subagent: nested || entry.forkTrigger === 'task',
     tasks: [], loads: [], incomplete: false, durationMs: null, cost: null,
@@ -169,7 +169,7 @@ function descendsFrom(step: Step, ancestor: Step): boolean {
   return false;
 }
 
-export async function parseSession(lines: AsyncIterable<string | Fields>, nested: boolean): Promise<Session | null> {
+export async function parseSession(lines: AsyncIterable<string | Fields>, nested: boolean, rejectHeader?: (reason: string) => void): Promise<Session | null> {
   let session: Session | null = null;
   let start: number | null = null;
   let copiedThrough: string | null = null;
@@ -195,9 +195,10 @@ export async function parseSession(lines: AsyncIterable<string | Fields>, nested
     }
     if (entry.type === 'title') continue;
     if (entry.type === 'session') {
-      if (session) return null;
-      session = sessionHeader(entry, nested);
-      if (!session) return null;
+      if (session) { rejectHeader?.('More than one session header.'); return null; }
+      const header = sessionHeader(entry, nested);
+      if (typeof header === 'string') { rejectHeader?.(header); return null; }
+      session = header;
       start = timestamp(entry.timestamp);
       copiedThrough = typeof entry.forkedAt === 'string' ? entry.forkedAt : null;
       copiedPrefix = entry.forkedAt === undefined && Boolean(entry.parentSession || entry.branchOf || entry.forkTrigger);
@@ -363,7 +364,7 @@ export async function parseSession(lines: AsyncIterable<string | Fields>, nested
       session.loads.push({ ...load, at });
     }
   }
-  if (!session) return null;
+  if (!session) { rejectHeader?.('No readable session header.'); return null; }
   // Unmatched ordinary tools never affected the evidence for loads or checks.
   for (const call of pending.values()) {
     if (call.tool !== 'activity') {

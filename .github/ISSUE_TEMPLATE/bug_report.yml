@@ -10,7 +10,7 @@ body:
     attributes:
       label: Version and environment
       description: Include the release or commit, OS and terminal. For a source run, include the Bun version.
-      placeholder: v0.2.0, Windows x64, Windows Terminal, 80x24
+      placeholder: v0.3.0, Windows x64, Windows Terminal, 80x24
     validations:
       required: true
   - type: textarea
@@ -31,6 +31,6 @@ body:
     id: observed
     attributes:
       label: Actual result
-      description: Include the affected agent's status and warning count, if available. State whether the issue affects the dashboard, JSON or both.
+      description: Include the agent status, warning code and count if available. Omit file locations from --inspect. State whether the issue affects the dashboard, JSON or both.
     validations:
       required: true

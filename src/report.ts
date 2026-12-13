@@ -1,4 +1,4 @@
-import type { Combination, Comparison, Days, Evidence, Indicator, Report, Row, Skill, Snapshot, Task } from './model';
+import type { Combination, Comparison, Days, Evidence, Indicator, Installation, Report, Row, Skill, Snapshot, Task } from './model';
 import { activity } from './activity';
 import { emptySummary, explore, finishImpact, recordImpact, recordOutcomes } from './impact';
 
@@ -10,16 +10,17 @@ function dateKey(time: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function newRow({ name, source }: Skill): Row {
+function newRow(name: string): Row {
   return {
-    name, source, category: null, sessions: 0, shared: 0, loads: 0, unassessed: 0, review: false,
-    via: { read: 0, command: 0, autoload: 0, unknown: 0 }, daily: {}, refs: [], comparisons: [],
+    name, sources: [], category: null, sessions: 0, shared: 0, loads: 0, unassessed: 0, review: false,
+    via: { read: 0, command: 0, autoload: 0, unknown: 0 }, daily: {}, refs: [],
   };
 }
 
 type Group = {
   agent?: string;
-  members: Row[];
+  members: Installation[];
+  combination?: Combination;
   project: string;
   kind: string;
   model: string;
@@ -49,11 +50,11 @@ function evidence(group: Group | undefined, indicator: Indicator): Evidence {
   return { bad: count?.bad ?? 0, known, unknown: (group?.size ?? 0) - known, refs: count ? [...count.refs] : [] };
 }
 
-function labels(rows: Row[]): Skill[] {
+function labels(rows: Installation[]): Skill[] {
   return rows.map(({ name, source }) => ({ name, source }));
 }
 
-function compare(row: Row, group: Group, baseline: Group | undefined, match: Comparison['match'], combination?: Combination) {
+function compare(row: Installation, group: Group, baseline: Group | undefined, match: Comparison['match'], combination?: Combination) {
   const companions = labels(group.members.filter(member => member !== row));
   const controlSkills = baseline ? labels(baseline.members) : [];
   for (const indicator of indicators) {
@@ -72,21 +73,20 @@ function compare(row: Row, group: Group, baseline: Group | undefined, match: Com
     row.comparisons.push(result);
     if (combination && result.delta !== null) {
       (combination.contrasts ??= []).push({
-        omitted: { name: row.name, source: row.source }, agent: group.agent,
+        omitted: { name: row.name, source: row.source }, companions, agent: group.agent,
         project: group.project, kind: group.kind, model: group.model, indicator,
         withSkill: { known: a.known, bad: a.bad }, baseline: { known: b.known, bad: b.bad }, delta: result.delta,
       });
     }
-    row.review ||= result.review;
   }
 }
 
 // Members are sorted by identity, independent of the order in which skills loaded.
-function signature(members: Row[]) {
+function signature(members: Installation[]) {
   return members.map(identity).join('|');
 }
 
-function compareCohort(groups: Map<string, Group>, combinations: Map<string, Combination>) {
+function compareCohort(groups: Map<string, Group>) {
   explore(groups);
   const bySpecific = new Map<string, Group[]>();
   for (const group of groups.values()) {
@@ -95,11 +95,11 @@ function compareCohort(groups: Map<string, Group>, combinations: Map<string, Com
     if (list) list.push(group);
     else bySpecific.set(key, [group]);
   }
-  for (const [set, group] of groups) {
+  for (const group of groups.values()) {
     for (const row of group.members) {
       const companions = group.members.filter(member => member !== row);
       const exact = groups.get(signature(companions));
-      if (exact) compare(row, group, exact, 'exact', combinations.get(set));
+      if (exact) compare(row, group, exact, 'exact', group.combination);
       const key = signature(companions.filter(member => member.category !== 'routine'));
       let found = false;
       for (const other of bySpecific.get(key) ?? []) {
@@ -112,18 +112,24 @@ function compareCohort(groups: Map<string, Group>, combinations: Map<string, Com
   }
 }
 
-function countSet(index: Map<string, Combination>, members: Row[], session: string, task: Task, incomplete: boolean) {
-  const key = signature(members);
+function countSet(index: Map<string, Combination>, members: Installation[][], main: Map<string, Row>, session: string, task: Task, incomplete: boolean) {
+  const key = members.map(rows => rows[0].name).join('|');
   let combo = index.get(key);
   if (!combo) {
-    combo = { skills: labels(members), tasks: 0, refs: [], hasRoutine: members.some(row => row.category === 'routine') };
+    const skills: Combination['skills'] = members.map(rows => ({ name: rows[0].name, sources: [] }));
+    combo = { skills, tasks: 0, refs: [], hasRoutine: skills.some(skill => main.get(skill.name)!.category === 'routine') };
     index.set(key, combo);
+  }
+  for (let i = 0; i < members.length; i++) {
+    const sources = combo.skills[i].sources;
+    for (const row of members[i]) if (!sources.includes(row.source)) sources.push(row.source);
   }
   const summary = combo.evidence ??= emptySummary();
   recordOutcomes(summary, task, incomplete);
   combo.tasks = summary.tasks;
   // The scan consumes all tasks of a unique session consecutively.
   if (combo.refs.at(-1) !== session) combo.refs.push(session);
+  return combo;
 }
 
 function frequent(index: Map<string, Combination>) {
@@ -132,7 +138,7 @@ function frequent(index: Map<string, Combination>) {
 
 function rank(rows: Map<string, Row>) {
   return [...rows.values()].sort((a, b) => b.sessions - a.sessions || b.loads - a.loads ||
-    a.name.localeCompare(b.name) || a.source.localeCompare(b.source));
+    a.name.localeCompare(b.name));
 }
 
 export function buildReport(snapshot: Snapshot, days: Days, project: string | null, now = Date.now()): Report {
@@ -148,6 +154,9 @@ export function buildReport(snapshot: Snapshot, days: Days, project: string | nu
   const combinations = new Map<string, Combination>();
   const coverage = { ...emptySummary(), eligible: 0 };
   const selected: Snapshot['sessions'] = [];
+  const installations = new Map<string, Installation>();
+  const subagentInstallations = new Map<string, Installation>();
+  const activeSources = new Set<Installation>();
   let mainSessions = 0;
   const observed = new Set<string>();
   const seen = new Set<string>();
@@ -162,12 +171,25 @@ export function buildReport(snapshot: Snapshot, days: Days, project: string | nu
     if (seen.has(id)) continue;
     seen.add(id);
     const rows = session.subagent ? subagents : main;
+    const sources = session.subagent ? subagentInstallations : installations;
     const active = new Map<Row, Set<string>>();
+    activeSources.clear();
     for (const load of session.loads) {
       if (!inRange(load.at)) continue;
       const key = identity(load);
-      const row = rows.get(key) ?? newRow(load);
-      rows.set(key, row);
+      let row = rows.get(load.name);
+      if (!row) {
+        row = newRow(load.name);
+        rows.set(load.name, row);
+      }
+      let source = sources.get(key);
+      if (!source) {
+        source = { name: load.name, source: load.source, sessions: 0, loads: 0, category: null, comparisons: [], exploratory: [] };
+        sources.set(key, source);
+        row.sources.push(source);
+      }
+      source.loads++;
+      activeSources.add(source);
       observed.add(load.source === '?' ? key : load.source);
       let dates = active.get(row);
       if (!dates) {
@@ -184,6 +206,7 @@ export function buildReport(snapshot: Snapshot, days: Days, project: string | nu
         dates.add(date);
       }
     }
+    for (const source of activeSources) source.sessions++;
     if (active.size > 1) for (const row of active.keys()) row.shared++;
     if (active.size && session.incomplete) incompleteSessions++;
     if (session.subagent) continue;
@@ -196,7 +219,9 @@ export function buildReport(snapshot: Snapshot, days: Days, project: string | nu
   }
 
   if (mainSessions >= 10) {
-    for (const row of main.values()) row.category = row.sessions * 5 >= mainSessions * 4 ? 'routine' : 'specific';
+    const category = (sessions: number) => sessions * 5 >= mainSessions * 4 ? 'routine' : 'specific';
+    for (const row of main.values()) row.category = category(row.sessions);
+    for (const source of installations.values()) source.category = category(source.sessions);
   }
   for (const session of selected) {
     for (const task of session.tasks) {
@@ -216,15 +241,22 @@ export function buildReport(snapshot: Snapshot, days: Days, project: string | nu
         }
         if (!inWindow) continue;
       }
-      const members = [...unique].sort().map(key => main.get(key)!);
+      const members = [...unique].sort().map(key => installations.get(key)!);
       const { model, kind } = task;
       const comparable = !session.incomplete && !!model && !!kind && session.project !== '?';
       if (members.length && recordOutcomes(coverage, task, session.incomplete) && comparable) coverage.eligible++;
-      for (const row of members) recordImpact(row, task, session.incomplete, comparable);
-      if (members.length > 1) {
-        countSet(combinations, members, session.id, task, session.incomplete);
-        for (let i = 0; i < members.length; i++) {
-          for (let j = i + 1; j < members.length; j++) countSet(pairs, [members[i], members[j]], session.id, task, session.incomplete);
+      for (const source of members) recordOutcomes(source.evidence ??= emptySummary(), task, session.incomplete);
+      let combination: Combination | undefined;
+      if (members.length === 1) {
+        recordImpact(main.get(members[0].name)!, task, session.incomplete, comparable);
+      } else if (members.length > 1) {
+        const byName = [...Map.groupBy(members, source => source.name).values()];
+        if (byName.length > 1) combination = countSet(combinations, byName, main, session.id, task, session.incomplete);
+        for (let i = 0; i < byName.length; i++) {
+          recordImpact(main.get(byName[i][0].name)!, task, session.incomplete, comparable);
+          for (let j = i + 1; j < byName.length; j++) {
+            countSet(pairs, [byName[i], byName[j]], main, session.id, task, session.incomplete);
+          }
         }
       }
       if (!comparable) continue;
@@ -237,22 +269,18 @@ export function buildReport(snapshot: Snapshot, days: Days, project: string | nu
       const set = signature(members);
       let group = cohort.get(set);
       if (!group) {
-        group = { members, agent: session.agent, project: session.project, kind, model, size: 0, counts: new Map() };
+        group = { members, combination, agent: session.agent, project: session.project, kind, model, size: 0, counts: new Map() };
         cohort.set(set, group);
       }
       record(group, task, session.id);
     }
   }
-  for (const cohort of cohorts.values()) compareCohort(cohort, combinations);
-  for (const row of main.values()) {
-    finishImpact(row);
-    row.comparisons.sort((a, b) => Number(b.review) - Number(a.review)
-      || Number(a.delta === null) - Number(b.delta === null) || a.match.localeCompare(b.match));
-  }
+  for (const cohort of cohorts.values()) compareCohort(cohort);
+  for (const row of main.values()) finishImpact(row);
   const unused = snapshot.inventory.filter(skill =>
     (!project || !skill.project || project === skill.project) && !observed.has(skill.source === '?' ? identity(skill) : skill.source));
   return {
-    agents: snapshot.agents,
+    agents: snapshot.agents, diagnostics: snapshot.diagnostics,
     main: rank(main), mainSessions, coverage, pairs: frequent(pairs), combinations: frequent(combinations),
     subagents: rank(subagents), projects: [...projects].sort(),
     activity: activity(selected, from, now), incompleteSessions, unused, warnings: snapshot.warnings, durationMs, cost

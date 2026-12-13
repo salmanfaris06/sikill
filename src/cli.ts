@@ -10,11 +10,12 @@ import type { GetReport, Snapshot } from './model';
 import { buildReport } from './report';
 import { scan, type ScanOptions } from './scan';
 import { runTui } from './tui';
+import { Inspection } from './inspect';
 
 const help = `Sikill · Local skill usage and task outcomes
 
   sikill [--agent ID ...] [--sessions DIR] [--skills DIR ...] [--db FILE]
-         [--agents] [--json] [--no-motion]
+         [--agents] [--json] [--inspect] [--no-motion]
 
   --agent ID      Scan one agent. Repeat or separate IDs with commas. Default: all.
   --agents        List agent IDs and local evidence across all history, then exit.
@@ -23,25 +24,27 @@ const help = `Sikill · Local skill usage and task outcomes
   --skills DIR    Replace the default inventory with a directory of */SKILL.md files.
                   Repeat this option to scan multiple directories.
   --db FILE       Metrics cache. Defaults to ~/.sikill/stats.sqlite.
-  --json          Print a 30-day report for all projects as JSON and exit.
+  --json          Print a 30-day report with scan diagnostics as JSON and exit.
+  --inspect       Show local file locations in the interactive warning list only.
   --no-motion     Disable the loading spinner and chart transitions.
   -h, --help      Show this help.
 
 Dashboard: 1 Overview · 2 Skills · 3 Impact · 4 Activity · 5 Patterns
            ← → switch tabs · Tab / Shift+Tab switch views
-           Skills: Main / Subagents / Unobserved
+           Skills: Main / Subagents / Unobserved by name
+           Impact: outcomes by name, recommendations by source
            Activity: Daily (Enter for hours) / Projects / Sessions
-           Patterns: Pairs / Combinations
-           f toggle Needs review in Impact or exclude routine skills in Pairs
+           Patterns: Pairs / Combinations by skill name across sources
+           f toggle Needs review in Impact or exclude routine names in Pairs
            d period · p project · / search · Enter details · t trend
-           Esc back · r refresh · m motion · ? help · q quit`;
+           w scan diagnostics · r rescan · Esc back · m motion · ? help · q quit`;
 
 async function main() {
   const { values } = parseArgs({
     args: process.argv.slice(2),
     options: {
       help: { type: 'boolean', short: 'h' }, json: { type: 'boolean' },
-      'no-motion': { type: 'boolean' },
+      'no-motion': { type: 'boolean' }, inspect: { type: 'boolean' },
       agent: { type: 'string', multiple: true }, agents: { type: 'boolean' },
       sessions: { type: 'string' }, db: { type: 'string' }, skills: { type: 'string', multiple: true },
     },
@@ -99,7 +102,8 @@ async function main() {
     console.log(JSON.stringify(await getReport(30, null, true), null, 2));
     return;
   }
-  await runTui(getReport, { motion: !values['no-motion'] && process.env.SIKILL_REDUCED_MOTION !== '1' });
+  if (values.inspect) options.inspection = new Inspection();
+  await runTui(getReport, { inspection: options.inspection, motion: !values['no-motion'] && process.env.SIKILL_REDUCED_MOTION !== '1' });
 }
 
 main().catch(error => {

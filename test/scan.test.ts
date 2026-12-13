@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
+import { Inspection } from '../src/inspect';
 import { scan } from '../src/scan';
 import { buildReport } from '../src/report';
 
@@ -26,6 +27,51 @@ function transcript(path: string, id: string) {
     },
   ].map(entry => JSON.stringify({ ...entry, timestamp: time })).join('\n') + '\n';
 }
+
+test('scan groups rejected sessions and inventory separately without retaining private input', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'sikill-'));
+  try {
+    const sessions = join(dir, 'sessions');
+    const skills = join(dir, 'skills');
+    const inspection = new Inspection();
+    const options = { sessions, database: join(dir, 'cache.sqlite'), roots: [{ dir: skills, project: null }], inspection };
+    const missing = await scan(options);
+    expect(missing.warnings).toBe(2);
+    expect(missing.diagnostics.map(d => d.code).sort()).toEqual(['missing-directory', 'skill-directory']);
+    expect(missing.diagnostics.flatMap(d => inspection.files(d).map(file => file.path)).sort()).toEqual([sessions, skills]);
+    await mkdir(sessions);
+    await mkdir(join(skills, secret), { recursive: true });
+    const skill = join(skills, secret, 'SKILL.md');
+    await writeFile(skill, `---\nname: [${secret}\n---\n`);
+    for (const id of ['a', 'b']) await writeFile(join(sessions, `${secret}-${id}.jsonl`), JSON.stringify({ type: 'session', id }));
+    const result = await scan(options);
+    const report = buildReport(result, 7, 'other');
+    expect(report.agents).toMatchObject([{ id: 'omp', warnings: 2 }]);
+    expect(report.diagnostics).toMatchObject([
+      { agent: 'omp', code: 'invalid-header', count: 2 },
+      { agent: null, code: 'skill-yaml', count: 1 },
+    ]);
+    expect(report.warnings).toBe(3);
+    const files = inspection.files(report.diagnostics[0]);
+    expect(files.map(f => f.path).sort()).toEqual(['a', 'b'].map(id => join(sessions, `${secret}-${id}.jsonl`)));
+    expect(files.every(f => !isAbsolute(f.label) && f.reason?.includes('cwd'))).toBe(true);
+    expect(inspection.files(report.diagnostics[1])).toMatchObject([{ path: skill, count: 1 }]);
+    expect(await scan({ ...options, inspection: undefined })).toEqual(result);
+    expect(JSON.stringify(report)).not.toMatch(/PRIVAT|sikill-|SKILL\.md:/);
+    expect(await scan(options)).toEqual(result);
+    await writeFile(skill, '---\nname: audit\n---\n');
+    await writeFile(join(sessions, `${secret}-a.jsonl`), transcript(skill, 'main'));
+    const updated = await scan(options);
+    expect(updated).toMatchObject({ warnings: 1, diagnostics: [{ code: 'invalid-header', count: 1 }] });
+    expect(inspection.files(updated.diagnostics[0]).map(f => f.path)).toEqual([join(sessions, `${secret}-b.jsonl`)]);
+    const db = new Database(options.database, { readonly: true });
+    try {
+      expect(JSON.stringify(db.query('SELECT * FROM cache').all())).not.toMatch(/PRIVAT|sikill-|\.jsonl|SKILL\.md/);
+    } finally { db.close(); }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 test('cache excludes private text and keeps local skills and subagents separate across file changes', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'sikill-'));

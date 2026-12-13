@@ -10,7 +10,7 @@ Install [Bun](https://bun.sh/) and Git. For a first checkout, follow the [source
 bun run start --help
 ```
 
-The help screen should list `--agent`, `--agents`, `--sessions`, `--skills` and `--db`. Unlike `--help`, `--agents` reads local history. Run it with the isolated inputs below.
+The help screen should list `--agent`, `--agents`, `--sessions`, `--skills`, `--db` and `--inspect`. Unlike `--help`, `--agents` reads local history. Run it with the isolated inputs below.
 
 ## Isolate test data
 
@@ -62,6 +62,27 @@ Expect `warp`, `observed`, one session, one load and the reference `warp:demo`. 
 ## Inspect the dashboard
 
 Run `bun run start @named` without a pipe. Press `?` then `End` to see `warp` under **Local agents**. Press `Esc` to return. Press `2` then `Shift+Tab` and check that **Unobserved** shows `format`. Press `3` to inspect the evidence for `audit`, then `q` to quit. Piping output selects JSON instead of the dashboard.
+
+## Inspect a synthetic warning
+
+Keep `$inputs` from the example. Add a second OMP session with no working directory. The original `demo` session should still contribute one load.
+
+```powershell
+$bad = Join-Path $sessions 'missing-cwd.jsonl'
+Set-Content -LiteralPath $bad -Value '{"type":"session","id":"example"}' -Encoding utf8NoBOM
+$partial = bun run start @inputs --json | ConvertFrom-Json
+$partial.diagnostics | Select-Object agent, code, count
+bun run start @inputs --inspect
+```
+
+Expect one `invalid-header` warning for `omp`. Press `w`, `Enter`, then `Enter` again. Only the local inspector shows `missing-cwd.jsonl`. The details identify the missing `cwd`. Press `q` to exit. Remove only the synthetic file, then check for zero warnings:
+
+```powershell
+Remove-Item -LiteralPath $bad
+(bun run start @inputs --json | ConvertFrom-Json).warnings
+```
+
+## Clean up the example
 
 After closing Sikill, remove the temporary directory created above:
 

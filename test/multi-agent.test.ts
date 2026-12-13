@@ -7,6 +7,7 @@ import { agentSources, type AgentCatalog } from '../src/agents';
 import { projectKey } from '../src/identity';
 import { buildReport } from '../src/report';
 import { scan } from '../src/scan';
+import { Inspection } from '../src/inspect';
 
 const at = Date.UTC(2026, 0, 21);
 const secret = 'sensitive-text';
@@ -36,6 +37,7 @@ test('OpenClaw counts each rejected archive once and reports only surviving load
   await using local = await fixture();
   const options = {
     sessions: { openclaw: { name: 'OpenClaw', sources: [{ dir: local.home, pattern: /^archives\.db$/ }] } },
+    inspection: new Inspection(),
     database: local.database, roots: [],
   };
   const db = new Database(join(local.home, 'archives.db'), { create: true });
@@ -58,8 +60,15 @@ test('OpenClaw counts each rejected archive once and reports only surviving load
     const mixed = buildReport(await scan(options), 30, null, at);
     expect(mixed.agents).toMatchObject([{ status: 'observed', files: 1, sessions: 2, loads: 2, warnings: 2 }]);
     expect(mixed.warnings).toBe(2);
+    expect(mixed.diagnostics).toMatchObject([
+      { agent: 'openclaw', code: 'archive-digest', count: 1 },
+      { agent: 'openclaw', code: 'record-decode', count: 1 },
+    ]);
     expect(mixed.main).toMatchObject([{ name: 'audit', loads: 2, sessions: 2, refs: ['openclaw:a', 'openclaw:z'] }]);
     expect(JSON.stringify([mixed, damaged])).not.toMatch(/bad-digest|bad-compression|sensitive-text|private|demo\/work|sikill-agents-/);
+    insert.run('another-bad-digest', 'identity', payload, '0'.repeat(64));
+    const rescanned = await scan(options);
+    expect(options.inspection.files(rescanned.diagnostics[0])).toMatchObject([{ path: join(local.home, 'archives.db'), count: 2 }]);
   } finally { db.close(); }
 });
 
@@ -243,10 +252,31 @@ test('damaged and unreadable sources cannot suppress other agents or leak raw da
   const status = Object.fromEntries(report.agents!.map(a => [a.id, a.status]));
   expect(status).toMatchObject({ claude: 'observed', codex: 'unreadable', warp: 'unreadable', cursor: 'usage-only', hermes: 'unreadable' });
   expect(report).toMatchObject({ mainSessions: 1, warnings: 3, incompleteSessions: 1 });
+  expect(report.diagnostics).toMatchObject([
+    { agent: 'codex', code: 'invalid-compression', count: 1 },
+    { agent: 'hermes', code: 'database-read', count: 1 },
+    { agent: 'warp', code: 'invalid-usage', count: 1 },
+  ]);
   expect(JSON.stringify(report)).not.toMatch(/broken|private|not a database/);
   const controller = new AbortController();
   controller.abort();
   await expect(scan(options, controller.signal)).rejects.toThrow();
+});
+
+test('inspection never adds local file names to JSON or redirected reports', async () => {
+  await using local = await fixture();
+  await local.put(`imports/${secret}.jsonl`, '{invalid');
+  await local.put(`skills/${secret}/SKILL.md`, '---\nname: [bad\n---\n');
+  for (const args of [[], ['--json'], ['--agents', '--json']]) {
+    const result = Bun.spawnSync([process.execPath, 'src/cli.ts', '--inspect', ...args,
+      '--sessions', join(local.home, 'imports'), '--skills', join(local.home, 'skills'), '--db', local.database]);
+    expect(result.exitCode).toBe(0);
+    const output = result.stdout.toString();
+    expect(output + result.stderr.toString()).not.toMatch(/sensitive-text|sikill-agents-|\.jsonl/);
+    const report = JSON.parse(output);
+    if (args.includes('--agents')) expect(report).toMatchObject([{ id: 'omp', warnings: 1 }]);
+    else expect(report).toMatchObject({ warnings: 2, diagnostics: [{ code: 'skill-yaml' }, { code: 'invalid-header' }] });
+  }
 });
 
 test('CLI reports only public diagnostics when an isolated import fails', async () => {
@@ -376,7 +406,7 @@ test('Muse committed calls preserve a measured exact comparison across scans', a
   expect(report.coverage).toMatchObject({ tasks: 1, eligible: 1, incomplete: 0 });
   const row = report.main[0];
   expect(row).toMatchObject({ loads: 1, review: false, impact: { recommendation: 'insufficient' } });
-  expect(row.comparisons.find(c => c.indicator === 'tests')).toMatchObject({
+  expect(row.sources[0].comparisons.find(c => c.indicator === 'tests')).toMatchObject({
     match: 'exact', model: 'm', review: false,
     withSkill: { known: 1, bad: 0, refs: ['muse:loaded'] },
     baseline: { known: 1, bad: 0, refs: ['muse:baseline'] },

@@ -3,21 +3,24 @@ import type { Row } from '../src/model';
 import { details, patternLine, tableLine, trend } from '../src/view';
 
 const row: Row = {
-  name: 'review', source: '?', category: null, sessions: 2, shared: 1, loads: 3, unassessed: 1,
+  name: 'review', category: null, sessions: 2, shared: 1, loads: 3, unassessed: 1,
   via: { command: 0, read: 2, autoload: 0, unknown: 1 },
   daily: { '2026-04-10': 2, '2026-04-12': 1 }, refs: ['a', 'b'], review: false,
-  comparisons: [{
-    project: 'demo', kind: 'review', model: 'model-a', indicator: 'tests',
-    match: 'exact', companions: [], controlSkills: [],
-    withSkill: { bad: 1, known: 1, unknown: 2, refs: ['a'] },
-    baseline: { bad: 0, known: 0, unknown: 3, refs: [] },
-    delta: null, review: false,
+  sources: [{
+    name: 'review', source: '?', sessions: 2, loads: 3, category: null, exploratory: [],
+    comparisons: [{
+      project: 'demo', kind: 'review', model: 'model-a', indicator: 'tests',
+      match: 'exact', companions: [], controlSkills: [],
+      withSkill: { bad: 1, known: 1, unknown: 2, refs: ['a'] },
+      baseline: { bad: 0, known: 0, unknown: 3, refs: [] },
+      delta: null, review: false,
+    }],
   }],
 };
 
 test('groups without measured outcomes show no difference or review flag', () => {
   const text = details(row, false, 100).map(line => line.text).join('\n');
-  expect(text).toContain('Source: Unknown');
+  expect(text).toMatch(/Unknown\s+2\s+3/);
   expect(text).toContain('1/1 adverse/measured · 2 unknown');
   expect(text).toContain('0/0 adverse/measured · 3 unknown');
   expect(text).not.toContain('percentage points');
@@ -32,21 +35,17 @@ test('wide names and control characters do not shift the session count', () => {
   expect(line.endsWith('2')).toBe(true);
 });
 
-test('rankings keep distinct markers and counts when the Source column appears or disappears', () => {
-  for (const width of [32, 63, 64]) {
-    const labels = [1, 2].map(ordinal => {
-      const entry = { ...row, name: '文'.repeat(40), source: `.agents#123456789${ordinal}` };
-      const { text } = tableLine(width, 'Main', entry, 1, { ordinal, sameProvider: true });
-      expect(Bun.stringWidth(text)).toBe(width);
-      expect(text).toMatch(width < 46 ? /\s2$/ : /\s2\s+3$/);
-      expect(text.includes('.agents')).toBe(width >= 64);
-      return text;
-    });
-    expect(labels[0]).not.toBe(labels[1]);
+test('rankings leave room for the skill name and reserve source IDs for details', () => {
+  const entry = { ...row, name: '文'.repeat(40), sources: [{ ...row.sources[0], source: '.agents#1234567890' }] };
+  for (const width of [32, 63, 64, 110]) {
+    const { text } = tableLine(width, 'Main', entry, 1);
+    expect(Bun.stringWidth(text)).toBe(width);
+    expect(text).not.toMatch(/\.agents|\[\d+\]/);
+    expect(text).toMatch(width < 46 ? /\s2$/ : width < 88 ? /\s2\s+3$/ : /\s2\s+3\s+1$/);
+    const lines = details(entry, false, width);
+    expect(lines.some(l => l.text.includes('.agents#1234567890'))).toBe(true);
+    expect(lines.every(l => Bun.stringWidth(l.text) <= width)).toBe(true);
   }
-  const entry = { ...row, name: 'go', source: '.omp#1234567890' };
-  expect(tableLine(63, 'Main', entry, 1, { ordinal: 1, sameProvider: false }).text).toContain('go:.omp');
-  expect(tableLine(63, 'Main', entry, 1).text).not.toContain('.omp');
 });
 
 test('trends preserve empty days and period boundaries without summing sessions across days', () => {
@@ -60,17 +59,32 @@ test('trends preserve empty days and period boundaries without summing sessions 
 test('similar matches explain routine differences and pairs show sources and counts', () => {
   const skills = [{ name: 'a', source: 'global' }, { name: 'b', source: 'lokal#abc123' }];
   const entry = {
-    ...row, category: 'specific' as const, comparisons: [
-      { ...row.comparisons[0], match: 'similar' as const, companions: skills, controlSkills: [skills[0]] },
-    ]
+    ...row, category: 'specific' as const, sources: [{
+      ...row.sources[0], comparisons: [
+        { ...row.sources[0].comparisons[0], match: 'similar' as const, companions: skills, controlSkills: [skills[0]] },
+      ],
+    }],
   };
   const text = details(entry, false, 100).map(l => l.text).join('\n');
   expect(text).toContain('Routine skills also differ. This comparison cannot trigger a review.');
   expect(text).toContain('Comparison skills: a (global)');
   expect(text).toContain('Companion skills: a (global) + b (local#abc123)');
-  const combo = { skills, refs: ['s1'], tasks: 3, hasRoutine: false };
-  expect(patternLine(40, 'Pairs', s => s.name, combo, 1).text).toMatch(/a \+ b\s+3\s+1$/);
-  expect(patternLine(76, 'Pairs', s => s.name, combo, 1).text).toMatch(/—\s+—\s+3\s+1$/);
+  const combo = { skills: skills.map(s => ({ name: s.name, sources: [s.source] })), refs: ['s1'], tasks: 3, hasRoutine: false };
+  expect(patternLine(40, 'Pairs', combo, 1).text).toMatch(/a \+ b\s+3\s+1$/);
+  expect(patternLine(76, 'Pairs', combo, 1).text).toMatch(/—\s+—\s+3\s+1$/);
   expect(details(combo, false, 60).map(l => l.text)).toContain('b · local#abc123');
   expect(skills[1].source).toBe('lokal#abc123');
+});
+
+test('a clipped pattern keeps right-aligned counts without source labels', () => {
+  const skills = ['文'.repeat(40), 'review'].map(name => ({ name, sources: ['.agents#1234567890', '?'] }));
+  const combo = { skills, refs: ['one'], tasks: 12, hasRoutine: false };
+  for (const view of ['Pairs', 'Combinations'] as const) {
+    for (const width of [32, 76]) {
+      const { text } = patternLine(width, view, combo, 1);
+      expect(Bun.stringWidth(text)).toBe(width);
+      expect(text).toMatch(/文….*\s12\s+1$/);
+      expect(text).not.toMatch(/\.agents|\[\d+\]/);
+    }
+  }
 });

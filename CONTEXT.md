@@ -12,9 +12,15 @@ Sikill measures skill usage and task outcomes in local coding agent history. See
 
 **Agent status**: The [evidence available](docs/metrics.md#agent-status) across the entire scan. The dashboard's period and project filters do not change it.
 
+**Scan warning**: A problem reading a directory, file or record during the scan. Several warnings can refer to the same location. A warning can also concern the skill **inventory**.
+
+**Incomplete session**: A readable **session** with gaps or ambiguous evidence. Verified **loads** still count, but its tasks cannot supply outcomes or comparisons. See [data gaps](docs/metrics.md#data-gaps).
+
 ## Skills and sessions
 
-**Skill**: A set of instructions identified by its name and **source**. Two skills can share a name.
+**Skill**: A named set of instructions. Rankings and task counts group all **installations** with the same name.
+
+**Installation**: A **skill** at one **source**. Different installations can have different instructions and recommendations.
 
 **Source**: The location of a **skill**'s main instruction file, represented by an identifier. An unknown source means the log did not identify that location.
 
@@ -34,9 +40,9 @@ Sikill measures skill usage and task outcomes in local coding agent history. See
 
 **Task**: A user request and the work associated with it, including recognized feedback on the answer. One **session** can contain several tasks.
 
-**Pair**: Two distinct skills loaded in one **task**, regardless of any other skills in that task.
+**Pair**: Two distinct **skill** names loaded in one **task**, regardless of other names or **sources**.
 
-**Combination**: The full set of two or more distinct skills loaded in one **task**. Order and repeated loads do not change the set.
+**Combination**: The full set of two or more distinct **skill** names loaded in one **task**. Order, **sources** and repeated loads do not change the set.
 
 **Indicator**: One kind of evidence about a **task**, such as a test summary or explicit user feedback.
 
@@ -46,12 +52,12 @@ Sikill measures skill usage and task outcomes in local coding agent history. See
 
 ## Comparisons
 
-**Companion**: Another **skill** loaded in the same **task** as the skill under assessment.
+**Companion**: Another **installation** loaded in the same **task** as the installation under assessment.
 
 **Cohort**: Tasks grouped by the same agent, **project**, task type and model.
 
-**Baseline**: The tasks in a **cohort** without an observed load of the skill under assessment. Which **companions** qualify depends on the comparison.
+**Baseline**: The tasks in a **cohort** without an observed load of the **installation** under assessment. Which **companions** qualify depends on the comparison.
 
-**Exact match**: A comparison in which the **baseline** has exactly the same **companions**. Only the skill under assessment differs between the two observed skill sets.
+**Exact match**: A comparison in which the **baseline** has exactly the same **companions**. Only the **installation** under assessment differs between the two observed sets.
 
 **Recommendation**: A suggested review action based on **exact matches**. It does not establish what caused an outcome or change the skill.

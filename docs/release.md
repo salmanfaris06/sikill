@@ -9,9 +9,9 @@ The [Native builds workflow](../.github/workflows/native.yml) runs on pushes, pu
 For a local check, follow [Build from source](../README.md#build-from-source). Use a clean checkout for each target. When preparing a release:
 
 1. Match the workflow's full commit ID to the release revision. Check all [seven target names](../README.md#installation) and their job results.
-2. Download each artifact from that run and extract the outer ZIP. Each `sikill-<target>.tar.gz` must contain `sikill` (`sikill.exe` on Windows), `LICENSE` and `licenses/`. Keep the tar archive intact for distribution so the Unix executable bit survives.
-3. Verify each archive on its target system. Record SHA-256 hashes with `sha256sum` on Linux or `shasum -a 256` on macOS. Do not describe an ad hoc macOS signature as notarized.
-4. For an approved multi-platform release, attach the Linux and macOS archives alongside the Windows assets below. Include every checksum in the notes and compare downloaded files with those hashes after publication.
+2. Download each artifact from that run and extract the outer ZIP. Each `sikill-<target>.tar.gz` must contain `sikill` (`sikill.exe` on Windows), `LICENSE` and `licenses/`. The workflow extracts each archive on its runner, compares it with the tested files and logs its SHA-256. Match the downloaded archive to that digest. Keep the Unix archives intact so the executable bit survives.
+3. For an approved multi-platform release, attach the four Linux and two macOS archives alongside the two Windows assets below. Do not describe an ad hoc macOS signature as notarized. Include every published checksum in the notes and compare downloaded files with those hashes after publication.
+4. Check the versioned [installation links](../README.md#installation), the [JSON migration notes](../README.md#upgrading-json-consumers) and the latest Windows link. Update the preview images from synthetic sessions whenever the terminal changes.
 
 ## Windows release assets
 
@@ -46,6 +46,8 @@ $warp.main[0].refs
 ```
 
 Compare the skill names, counts and warnings with the source reports. Expect one observed Warp session and one load. The OMP reference is `demo`; the named import is `warp:demo`. Do not run discovery against personal history to verify a release.
+
+Check that the [synthetic warning](development.md#inspect-a-synthetic-warning) returns the same `diagnostics` in the binary and source reports. Verify that `--inspect` does not expose the synthetic filename in redirected output.
 
 The [notice script](../scripts/notices.ts) copies the project license to `dist/LICENSE` and dependency notices to `dist/licenses/`. Check for `LICENSE-OPENTUI`, `LICENSE-OPENTUI-REACT`, `LICENSE-TERMCN`, `LICENSE-CLI-SPINNERS`, `LICENSE-REACT`, `LICENSE-REACT-RECONCILER`, `LICENSE-SCHEDULER` and notices from the Windows native package. Stop if any are missing.
 

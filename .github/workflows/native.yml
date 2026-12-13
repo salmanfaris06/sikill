@@ -59,6 +59,14 @@ jobs:
           binary=sikill
           if [[ "$TARGET" == windows-* ]]; then binary=sikill.exe; fi
           tar -czf "dist/sikill-$TARGET.tar.gz" -C dist "$binary" LICENSE licenses
+          archive="dist/sikill-$TARGET.tar.gz"
+          check=$(mktemp -d)
+          tar -xzf "$archive" -C "$check"
+          cmp "dist/$binary" "$check/$binary"
+          cmp dist/LICENSE "$check/LICENSE"
+          diff -r dist/licenses "$check/licenses"
+          if [[ "$TARGET" != windows-* ]]; then test -x "$check/$binary"; fi
+          if [[ "$TARGET" == macos-* ]]; then shasum -a 256 "$archive"; else sha256sum "$archive"; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sikill-${{ matrix.target }}

@@ -1,4 +1,4 @@
-import type { Counts, Indicator, OutcomeSummary, Row, SkillImpact, Task, TaskMetrics } from './model';
+import type { Counts, Indicator, Installation, OutcomeSummary, Row, SkillImpact, Task, TaskMetrics } from './model';
 
 export function emptySummary(): OutcomeSummary {
   return { tasks: 0, incomplete: 0, observed: 0, outcomes: {} };
@@ -7,7 +7,7 @@ export function emptySummary(): OutcomeSummary {
 function emptyImpact(): SkillImpact {
   const sample = () => ({ total: 0, known: 0 });
   return {
-    ...emptySummary(), eligible: 0, exploratory: [], recommendation: 'insufficient',
+    ...emptySummary(), eligible: 0, recommendation: 'insufficient',
     metrics: {
       tokens: sample(), cost: sample(), durationMs: sample(), toolCalls: sample(),
       checks: sample(), retries: sample(), recoveries: sample(),
@@ -55,7 +55,7 @@ export function recordImpact(row: Row, task: Task, incomplete: boolean, comparab
 // Subtract all sets containing the skill, including those with different companions.
 type CohortGroup = {
   agent?: string;
-  members: Row[];
+  members: Installation[];
   project: string;
   kind: string;
   model: string;
@@ -73,7 +73,7 @@ function merge(counts: Map<Indicator, Counts>, indicator: Indicator, source: Cou
 export function explore(groups: Map<string, CohortGroup>) {
   if (groups.size < 2) return;
   const total = new Map<Indicator, Counts>();
-  const bySkill = new Map<Row, Map<Indicator, Counts>>();
+  const bySkill = new Map<Installation, Map<Indicator, Counts>>();
   for (const group of groups.values()) {
     for (const [indicator, count] of group.counts) merge(total, indicator, count);
     for (const row of group.members) {
@@ -92,28 +92,40 @@ export function explore(groups: Map<string, CohortGroup>) {
       const baseline = { known: all.known - withSkill.known, bad: all.bad - withSkill.bad };
       if (!baseline.known) continue;
       const delta = 100 * (withSkill.bad * baseline.known - baseline.bad * withSkill.known) / (withSkill.known * baseline.known);
-      row.impact!.exploratory.push({ agent, project, model, kind, indicator, withSkill, baseline, delta });
+      row.exploratory.push({ agent, project, model, kind, indicator, withSkill, baseline, delta });
     }
   }
 }
 
-export function finishImpact(row: Row) {
-  // A session may contain a load outside any identifiable user task.
-  const impact = row.impact ??= emptyImpact();
-  impact.exploratory.sort((a, b) => Math.min(b.withSkill.known, b.baseline.known) - Math.min(a.withSkill.known, a.baseline.known));
+function recommendation(source: Installation): SkillImpact['recommendation'] {
+  let action: SkillImpact['recommendation'] = 'insufficient';
   const firstProject = new Map<Indicator, string>();
-  for (const c of row.comparisons) {
+  for (const c of source.comparisons) {
     if (c.match !== 'exact' || c.withSkill.known < 10 || c.baseline.known < 10) continue;
     if (!c.review) {
-      if (impact.recommendation === 'insufficient') impact.recommendation = 'retain';
+      if (action === 'insufficient') action = 'retain';
       continue;
     }
     const first = firstProject.get(c.indicator);
-    if (first && first !== c.project) {
-      impact.recommendation = 'improve';
-      return;
-    }
+    if (first && first !== c.project) return 'improve';
     firstProject.set(c.indicator, c.project);
-    impact.recommendation = 'review';
+    action = 'review';
   }
+  return action;
+}
+
+const priority = { insufficient: 0, retain: 1, review: 2, improve: 3 };
+
+export function finishImpact(row: Row) {
+  // Only one installation can supply the evidence for a recommendation.
+  const impact = row.impact ??= emptyImpact();
+  for (const source of row.sources) {
+    source.recommendation = recommendation(source);
+    source.comparisons.sort((a, b) => Number(b.review) - Number(a.review)
+      || Number(a.delta === null) - Number(b.delta === null) || a.match.localeCompare(b.match));
+    source.exploratory.sort((a, b) => Math.min(b.withSkill.known, b.baseline.known) - Math.min(a.withSkill.known, a.baseline.known));
+  }
+  row.sources.sort((a, b) => priority[b.recommendation!] - priority[a.recommendation!] || b.sessions - a.sessions);
+  impact.recommendation = row.sources[0].recommendation!;
+  row.review = impact.recommendation === 'review' || impact.recommendation === 'improve';
 }

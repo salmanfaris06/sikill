@@ -32,7 +32,7 @@ A source can have both verified loads and warnings. Check `warnings` even when t
 
 ## Skill identity and loads
 
-Ranking uses `(name, source)`. Names retain namespaces. A known source ID combines a provider label with a hash of the normalized `SKILL.md` path, not its contents. Editing the file in place does not identify a new version. Sikill resolves aliases it finds in the current inventory. `?` means the log did not establish a file path. Sikill does not infer one from a matching name.
+Ranking uses the skill name, including its namespace. Comparisons use `(name, source)`. A known source ID combines a provider label with a hash of the normalized `SKILL.md` path, not its contents. Editing the file in place does not identify a new version. Sikill resolves aliases it finds in the current inventory. `?` means the log did not establish a file path. Sikill does not infer one from a matching name.
 
 Each accepted load increments one counter in `via`:
 
@@ -56,7 +56,9 @@ If two sources provide `audit` and only one loaded, `unused` lists the other. Un
 
 ## Sessions and activity
 
-`mainSessions` counts distinct main sessions with at least one in-period load. `main` and `subagents` rank skills separately by distinct sessions, then loads, then name and source. Only main sessions contribute to `activity`, task outcomes and comparisons.
+`mainSessions` counts distinct main sessions with at least one in-period load. `main` and `subagents` each rank names by distinct sessions, then loads, then name. Only main sessions contribute to `activity`, task outcomes and comparisons.
+
+Each row's `sources[]` lists the contributing installations with their full `source` IDs, `sessions` and `loads`. Loading two installations of A in one task counts as two loads, one session and one task for A. That session is not `shared` unless another name also loaded. Each source can include the same session or task, so do not sum their session counts or task evidence.
 
 | Field | What it counts |
 | --- | --- |
@@ -79,14 +81,18 @@ A user request or user-attributed skill prompt starts a task. Sikill uses the re
 
 For a task with loads, **all** its loads must fall in the period. A task that starts before the period can qualify. If A loaded before the cutoff and B after, B counts in Ranking but the task contributes no impact or pairs. A load outside an identifiable task also counts only toward usage.
 
-- **Patterns → Pairs** (`5`) counts each unordered pair once per task. Press `f` to exclude routine skills. This filter keeps pairs of two specific skills and requires at least 10 active main sessions.
-- **Patterns → Combinations** (`5`, then `Tab`) counts the complete set of two or more distinct skills once per task. A, B, A, C gives three pairs and one combination, A+B+C. A and B on separate tasks give no pair.
+Patterns groups loads by skill name across all sources, including `?`. Loading A from two sources in one task does not create an A+A pair. Press `Enter` to see which sources contributed to a row.
+
+- **Patterns → Pairs** (`5`) counts each unordered pair of names once per task. Press `f` to exclude routine names. This filter uses the same category as Skills and requires at least 10 active main sessions. Similar comparisons in Impact use each installation's own category.
+- **Patterns → Combinations** (`5`, then `Tab`) counts the complete set of two or more distinct names once per task. A, B, A, C gives three pairs and one combination, A+B+C. A and B on separate tasks give no pair.
 
 `pairs[].evidence` includes tasks with additional skills. `combinations[].evidence` covers only the full set shown. `tasks` counts tasks, while `refs` lists distinct session IDs. Several tasks can share a reference.
 
+In both JSON lists, each `skills[]` entry has a `name` and a `sources` array instead of a single `source`. The array contains only the source IDs observed for that name in tasks counted by that row. `hasRoutine` uses the combined session share for each name.
+
 ## Outcome coverage
 
-`coverage.tasks` counts qualifying main tasks with loads once each. `main[].impact.tasks` counts each task once for each distinct skill it loaded. Do not sum skill rows to reconstruct coverage.
+`coverage.tasks` counts qualifying main tasks with loads once each. `main[].impact` counts outcomes and task metrics once per distinct name. `main[].sources[].evidence` counts outcomes for tasks that loaded that installation. Do not sum skill rows to reconstruct coverage.
 
 | Field | Meaning |
 | --- | --- |
@@ -131,13 +137,15 @@ Sikill keeps agent, project, task type, model and indicator fixed. Within each c
 | No match (`unmatched`) | Neither an exact nor a similar group exists. |
 | Exploratory | All tasks in the cohort without B, regardless of companions. The group with B also pools all companion sets. |
 
-`main[].comparisons` records `companions`, `controlSkills` and evidence for `withSkill` and `baseline`. Each side counts `bad`, `known` and `unknown` tasks. Its `refs` identify sessions with measurements for that indicator, not individual tasks. `delta` is the adverse rate with the skill minus the baseline rate, in percentage points. If either side has no measurements, `delta` is `null`.
+`main[].sources[].comparisons` records `companions`, `controlSkills` and evidence for `withSkill` and `baseline`. Each side counts `bad`, `known` and `unknown` tasks. Its `refs` identify sessions with measurements for that indicator, not individual tasks. `delta` is the adverse rate with the installation minus the baseline rate, in percentage points. If either side has no measurements, `delta` is `null`.
 
-`main[].impact.exploratory` shows pooled differences only when both sides have measurements. `combinations[].contrasts` shows measurable exact comparisons of the full set against that set without the `omitted` skill.
+`main[].sources[].exploratory` shows pooled differences for one installation only when both sides have measurements. `combinations[].contrasts` keeps exact comparisons separate by source. Each comparison identifies the `omitted` installation and the matching `companions` by name and source.
 
 ## Recommendations
 
-Only **exact** comparisons can affect `main[].impact.recommendation`. Each side must have at least 10 measured tasks for the same indicator in one comparison. A review requires an adverse rate at least 20 percentage points higher with the skill. Both thresholds are inclusive.
+Only **exact** comparisons affect `main[].sources[].recommendation`. Each side must have at least 10 measured tasks for the same indicator in one comparison. A review requires an adverse rate at least 20 percentage points higher with the installation. Both thresholds are inclusive.
+
+`main[].impact.recommendation` shows the highest priority among its sources: `improve`, `review`, `retain`, then `insufficient`. The first source carries that recommendation. Two sources with five measurements each cannot meet the ten-task threshold together. Reviews in different projects trigger `improve` only for the same source and indicator.
 
 | Dashboard | JSON | Rule |
 | --- | --- | --- |
@@ -153,5 +161,9 @@ Both `review` and `improve` appear in Needs review. Open the details and inspect
 ## Data gaps
 
 `warnings` covers the entire scan, including read failures. An unrecognized file found during discovery can affect the agent's status without adding a warning. `incompleteSessions` counts distinct main and subagent sessions with an in-period load in the project selection and damaged or ambiguous evidence, such as broken message ancestry. Their verified loads still count.
+
+The regular JSON report groups warnings in `diagnostics` by `agent` (agent ID, or `null` for the skill inventory) and `code`. Each group has a `count`, a short `issue`, the `impact` on the report and a suggested `action`. The counts sum to `warnings`, not to the number of affected sessions: one directory may contain many sessions. A clean scan returns `[]`. The groups contain no file paths, raw errors or transcript text. `--agents --json` skips the inventory and returns only the agent list.
+
+For example, two archives with invalid checksums in one database add two warnings to one group. The [local inspector](../README.md#find-a-scan-warning) lists one location with a count of two. A third failure in the same database with a different cause appears in a separate group.
 
 Sikill cannot date a load from a thread's last update alone. It excludes undated loads and skips comparisons for unknown projects. Missing logs, recent installations and unrecorded activity can all leave a skill unobserved.

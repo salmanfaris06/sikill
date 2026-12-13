@@ -69,8 +69,9 @@ export async function usageAvailable(file: string, signal?: AbortSignal) {
   return false;
 }
 
-export async function fileSession(agent: string, file: string, nested: boolean, signal?: AbortSignal, portable = false, journal?: string) {
-  if (!portable && agent === 'omp' && /\.jsonl$/i.test(file)) return parseSession(lines(file, signal), nested);
+export async function fileSession(agent: string, file: string, nested: boolean, signal?: AbortSignal, portable = false,
+  journal?: string, rejectHeader?: (reason: string) => void) {
+  if (!portable && agent === 'omp' && /\.jsonl$/i.test(file)) return parseSession(lines(file, signal), nested, rejectHeader);
   async function* transcript() {
     yield* records(file, signal);
     if (journal) yield* records(journal, signal);

@@ -1,3 +1,5 @@
+import type { ScanDiagnostic } from './diagnostics';
+
 export type Skill = { name: string; source: string };
 export type Load = Skill & { at: number; via: 'command' | 'read' | 'autoload' | 'unknown' };
 export type Indicator = 'testCommand' | 'lint' | 'typecheck' | 'build' | 'tests' | 'correction';
@@ -43,6 +45,7 @@ export type AgentStatus = {
 };
 export type Snapshot = {
   agents?: AgentStatus[];
+  diagnostics: ScanDiagnostic[];
   sessions: Session[];
   inventory: (Skill & { project: string | null })[];
   warnings: number;
@@ -82,10 +85,20 @@ export type Exploratory = {
 export type SkillImpact = OutcomeSummary & {
   eligible: number;
   metrics: Record<keyof TaskMetrics, { total: number; known: number }>;
-  exploratory: Exploratory[];
   recommendation: 'insufficient' | 'retain' | 'review' | 'improve';
 };
-export type Row = Skill & {
+export type Installation = Skill & {
+  sessions: number;
+  loads: number;
+  category: Row['category'];
+  evidence?: OutcomeSummary;
+  comparisons: Comparison[];
+  exploratory: Exploratory[];
+  recommendation?: SkillImpact['recommendation'];
+};
+export type Row = {
+  name: string;
+  sources: Installation[];
   category: 'routine' | 'specific' | null;
   sessions: number;
   loads: number;
@@ -94,17 +107,16 @@ export type Row = Skill & {
   via: Record<Load['via'], number>;
   daily: Record<string, number>; // YYYY-MM-DD, unique sessions
   refs: string[];
-  comparisons: Comparison[];
   impact?: SkillImpact;
   review: boolean;
 };
 export type Combination = {
-  skills: Skill[];
+  skills: { name: string; sources: string[] }[];
   tasks: number;
   refs: string[];
   hasRoutine: boolean;
   evidence?: OutcomeSummary;
-  contrasts?: (Exploratory & { omitted: Skill })[];
+  contrasts?: (Exploratory & { omitted: Skill; companions: Skill[] })[];
 };
 export type SkillCount = Skill & { loads: number };
 export type ActivityDay = {
@@ -142,6 +154,7 @@ export type Activity = {
 };
 export type Report = {
   agents?: AgentStatus[];
+  diagnostics: ScanDiagnostic[];
   activity: Activity;
   coverage: OutcomeSummary & { eligible: number };
   incompleteSessions: number;

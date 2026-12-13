@@ -95,7 +95,7 @@ export const Table = memo(function Table({ data, view, names, width, start, page
 });
 
 export function Select({ count, activeIndex, selectedIndex, width, page, label }: {
-  count: number; activeIndex: number; selectedIndex: number; width: number; page: number;
+  count: number; activeIndex: number; selectedIndex?: number; width: number; page: number;
   label: (index: number) => string;
 }) {
   const start = Math.floor(activeIndex / page) * page;
@@ -106,7 +106,9 @@ export function Select({ count, activeIndex, selectedIndex, width, page, label }
     const color = active ? colors.selected : selected ? colors.accent : colors.normal;
     options.push(<box key={i} height={1} flexDirection="row" backgroundColor={active ? surfaces.selection : surfaces.background}>
       <text fg={active ? colors.active : colors.accent} bg={active ? colors.accent : surfaces.background}>{active ? '›' : ' '}</text>
-      <text fg={color} wrapMode="none"><span fg={selected ? colors.accent : colors.muted}>{selected ? ' ● ' : ' ○ '}</span>{fitIdentifier(label(i), width - 4)}</text>
+      <text fg={color} wrapMode="none">{selectedIndex === undefined ? ' ' :
+        <span fg={selected ? colors.accent : colors.muted}>{selected ? ' ● ' : ' ○ '}</span>}
+        {fitIdentifier(label(i), width - (selectedIndex === undefined ? 2 : 4))}</text>
     </box>);
   }
   return <box flexDirection="column">{options}</box>;

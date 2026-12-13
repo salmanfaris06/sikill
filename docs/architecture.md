@@ -26,9 +26,11 @@ Changing the period or project rebuilds the report from the in-memory snapshot. 
 
 ## Identity and privacy
 
-Sessions from different agents retain [distinct IDs](metrics.md#period-and-project). Skill rows use both name and source. [Project and source IDs](../src/identity.ts) combine a readable label with a hash of the normalized path. Unknown projects and sources stay `?`. The dashboard can hide unambiguous hash suffixes, but filters and JSON retain full IDs.
+Sessions from different agents retain [distinct IDs](metrics.md#period-and-project). Skill rows group installations by name. [Comparisons](metrics.md#comparisons) keep each installation separate. [Project and source IDs](../src/identity.ts) combine a readable label with a hash of the normalized path. Unknown projects and sources stay `?`. Details and JSON retain full IDs.
 
 The cache and report omit conversation text, commands, tool output and absolute paths. They still contain identifying metadata. Review project labels, skill names and session IDs before sharing an export or screenshot. See the [parser tests](../test/parse.test.ts).
+
+The scanner groups warnings by agent and issue code using [fixed descriptions](../src/diagnostics.ts). With `--inspect` in a terminal, a separate [local index](../src/inspect.ts) associates each group with the files or directories the scanner visited. No location comes from a command in a transcript. Filters reuse the same groups. A successful rescan replaces them. The terminal can open a parent directory or copy a full path only when the user selects a location and requests that action. JSON and agent listings never create this index.
 
 ## Partial data and failures
 

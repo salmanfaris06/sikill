@@ -18,11 +18,17 @@ When space permits, Overview and the Main and Subagents views in Skills show **L
 
 In Impact, the coverage bar compares tasks with observed outcomes to all tasks for that skill. It does not measure success. A dash means no denominator. The report summary stays in scope when the review filter is on.
 
+Overview, Skills and Impact show one row per name, without provider labels or source numbers. Details use a compact summary, section dividers and right-aligned values. Stack long values below their labels rather than clipping IDs. Skills lists sessions and loads by source. Impact lists observed tasks and the recommendation for each source. Identify the source behind the opening evidence.
+
 Impact details open with the exact comparison behind **Review**. For **Prioritize fixes**, show the same indicator in two different projects, with separate counts and differences. Show task outcomes and averages next, then full exact and similar matches before exploratory comparisons. A difference in rates does not establish a cause.
+
+**Gather evidence** explains the first gap for the selected skill: no qualifying tasks, no measured outcomes, missing grouping details or no exact comparison. If exact comparisons exist, show the one missing the fewest measurements to reach 10 on each side. Keep the first on ties. Show measured task counts before long group labels. Do not combine groups or count unknown outcomes.
 
 Activity → Daily shows 24 local hours when space permits. Each day's tallest bar marks its busiest hour. Dots mark hours without loads. Compare daily totals in **Loads**, not by bar height. Projects sorts by loads and Sessions shows the latest load first.
 
 Patterns shows the observed tasks and total tasks for each pair or combination. The bar encodes the same coverage as Impact. A pair can occur within a larger set. Combinations count only the full set. The summary follows the selected row because a task can contribute to several pairs.
+
+Show one row per set of skill names in Pairs and Combinations. Press `Enter` to see all contributing source IDs for each name. Keep exact comparisons separate by source.
 
 ## Color and symbols
 
@@ -42,7 +48,7 @@ Use the [tab icons](src/dashboard.ts) in navigation. Brackets mark the active vi
 ## Names and numbers
 
 - Measure display cells. Use `clip`, `wrap` and `cell` in [view.ts](src/view.ts) to handle wide characters and remove terminal controls from user text. Align numeric columns on the right.
-- Use [displayNames](src/dashboard.ts) for lists. Keep a distinguishing suffix when project or source labels collide. Keep full identifiers in details and filter values. **Unobserved** groups by name; its details list the sources.
+- Use [displayNames](src/dashboard.ts) for project labels. Keep a distinguishing suffix when projects share a name. Keep full identifiers in details and filter values. **Unobserved** groups by name; its details list the sources.
 - Label a missing measurement as unknown or unavailable. A zero means Sikill measured a zero. See [metric definitions](docs/metrics.md).
 - Keep the agent ID visible in comparisons. Preserve the agent prefix in session references. A skill's source identifies its instruction file, not the agent that read it.
 
@@ -53,6 +59,10 @@ Navigation responds immediately. `Enter` opens the selected row or applies a fil
 Distinguish no activity, no search matches and insufficient evidence. Name the next useful action. During a scan, show the requested scope. After a failure, `r` retries it; `Esc` can return to the previous report when one exists.
 
 `?` then `End` shows **Local agents · all history**. Keep these [scan-wide statuses](docs/metrics.md#agent-status) separate from filtered activity. Omit absent agents here; `--agents` lists them. Verify that `Esc` restores the selected row at both terminal sizes.
+
+Press `w` from a list for **Scan diagnostics**. Show the scan-wide scope, source, issue and count. Keep counts visible on narrow terminals and wrap the full issue in details. After `r`, follow the same source and issue if still present. If resolved, return to the updated warning list, not another issue's details.
+
+With `--inspect`, `Enter` opens the affected locations first. Show the filename on narrow screens and wrap the relative location in details. Keep `o` and `c` available only for a selected location. After a rescan, follow the file by path, never by row number. Return to the list if that file no longer has the issue.
 
 The first scan centers the `sikill` wordmark in OpenTUI's `tiny` font above the `material` spinner and the requested scope. During a refresh, keep the current report visible and show progress in the footer. The spinner indicates activity, not a percentage. Show results as soon as they arrive.
 

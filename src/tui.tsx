@@ -1,9 +1,11 @@
+import { basename, dirname } from 'node:path';
+import type { Inspection, LocalFile } from './inspect';
 import { createCliRenderer, type CliRenderer } from '@opentui/core';
 import { createRoot, flushSync } from '@opentui/react';
 import type { ReactNode } from 'react';
 import type { Days, GetReport, Report } from './model';
 import { diagnostic } from './diagnostics';
-import { clip, trend, wrap, type Line } from './view';
+import { cell, clip, trend, wrap, type Line } from './view';
 import { masthead, overviewStatus, overviewSummary, section, shortcuts } from './chrome';
 import { Lines } from './ui/lines';
 import { listInsight } from './ui/insights';
@@ -12,7 +14,7 @@ import { Overview } from './ui/overview';
 import { Badge, Divider, Select, Table, Tabs } from './ui/termcn';
 import { colors, surfaces } from './ui/theme';
 import {
-  detailLines, displayNames, emptyMessage, helpLines, items, label, matches, order, overviewStats, sameItem, tabs,
+  detailLines, displayNames, emptyMessage, helpLines, items, label, matches, order, overviewStats, sameItem, tabs, warningDetails,
   type DisplayNames, type Item, type OverviewStats, type Tab, type View,
 } from './dashboard';
 
@@ -20,7 +22,7 @@ const periods: Days[] = [7, 30, 90, 0];
 const allProjects = 'All projects';
 const periodLabel = (days: Days) => days ? `${days} days` : 'All time';
 const periodOptions = periods.map(periodLabel);
-type Mode = 'list' | 'project' | 'period' | 'detail' | 'trend' | 'help';
+type Mode = 'list' | 'project' | 'period' | 'detail' | 'trend' | 'help' | 'warnings' | 'locations' | 'warning';
 
 function chartChanged(a: Report | undefined, b: Report) {
   if (!a || a.activity.daily.length !== b.activity.daily.length) return true;
@@ -41,7 +43,8 @@ function move(key: string, current: number, max: number, page: number): number |
   }
 }
 
-export async function runTui(getReport: GetReport, options: { renderer?: CliRenderer; motion?: boolean } = {}): Promise<void> {
+export async function runTui(getReport: GetReport, options: { renderer?: CliRenderer; motion?: boolean; inspection?: Inspection } = {}): Promise<void> {
+  const { inspection } = options;
   const renderer = options.renderer ?? await createCliRenderer({
     exitOnCtrlC: true, useMouse: false, consoleMode: 'disabled', backgroundColor: surfaces.background,
   });
@@ -72,6 +75,11 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
   let selected = 0;
   let top = 0;
   let position = 0;
+  let warningIndex = 0;
+  let files: LocalFile[] = [];
+  let fileIndex = 0;
+  let notice = '';
+  let acting = false;
   let page = 1;
   let limit = 0;
   let document: Line[] = [];
@@ -139,7 +147,8 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       return;
     }
     const projectLabel = project === null ? allProjects : mode === 'detail' ? project : names.project(project);
-    const header = masthead(`${periodLabel(days)} · ${projectLabel}`, width);
+    const diagnostics = mode === 'warnings' || mode === 'locations' || mode === 'warning';
+    const header = masthead(diagnostics ? 'All projects · all time' : `${periodLabel(days)} · ${projectLabel}`, width);
     const roomy = height >= 20;
     const footer: Line[] = [];
     const activeQuery = searching ? draft : query;
@@ -153,6 +162,50 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       for (const text of wrap(error!, width)) lines.push({ text });
       footer.push(report ? shortcuts('r retry', 'Esc back', 'q quit') : shortcuts('r retry', 'q quit'));
       body = <Lines lines={lines} width={width} />;
+    } else if (mode === 'warnings') {
+      const { diagnostics: groups, warnings } = report;
+      limit = Math.max(0, groups.length - 1);
+      position = Math.min(position, limit);
+      page = available - 4;
+      const sourceWidth = Math.min(20, Math.floor(width / 4));
+      const countWidth = Math.max(width < 48 ? 1 : 5, String(warnings).length);
+      const row = (source: string, issue: string, count: string) =>
+        `${cell(source, sourceWidth)} ${cell(issue, width - sourceWidth - countWidth - 4)} ${count.padStart(countWidth)}`;
+      if (groups.length) footer.push(shortcuts(`${position + 1}/${groups.length}`, '↑↓ select', inspection ? 'Enter files' : 'Enter details'));
+      footer.push(shortcuts('r rescan', 'Esc back', 'q quit'));
+      body = <>
+        <box height={1} flexDirection="row" gap={1}>
+          <Badge>Scan diagnostics</Badge>
+          <Divider />
+          <text fg={warnings ? colors.warning : colors.muted}>{`${warnings} warning${warnings === 1 ? '' : 's'}`}</text>
+        </box>
+        {groups.length ? <>
+          <box height={1} backgroundColor={surfaces.heading}>
+            <text fg={colors.muted}>{`  ${row('Source', 'Issue', width < 48 ? '#' : 'Count')}`}</text>
+          </box>
+          <Select count={groups.length} activeIndex={position} width={width} page={page}
+            label={i => row(groups[i].agent ?? 'Skills', groups[i].issue, String(groups[i].count))} />
+        </> : <text fg={colors.read}>✓ No scan warnings.</text>}
+      </>;
+    } else if (mode === 'locations') {
+      const group = report.diagnostics[warningIndex];
+      limit = files.length - 1;
+      page = available - 5;
+      footer.push(shortcuts(`${position + 1}/${files.length}`, '↑↓ select', 'Enter inspect'),
+        notice ? { text: notice, tone: 'highlight' } : shortcuts('o folder', 'c copy full path'),
+        shortcuts('r rescan', 'Esc back', 'q quit'));
+      body = <>
+        <Badge>{clip(`${group.agent ?? 'Skills'} · ${group.issue}`, width)}</Badge>
+        <text height={1} fg={colors.muted}>{`Affected locations: ${files.length}`}</text>
+        <Select count={files.length} activeIndex={position} width={width} page={page} label={i => {
+          const { label, count } = files[i];
+          const suffix = count > 1 ? ` ×${count}` : '';
+          const room = width - 2 - suffix.length;
+          if (Bun.stringWidth(label) <= room) return label + suffix;
+          const tail = `…/${basename(dirname(label))}/${basename(label)}`;
+          return clip(Bun.stringWidth(tail) <= room ? tail : `…/${basename(label)}`, room) + suffix;
+        }} />
+      </>;
     } else if (mode === 'period' || mode === 'project') {
       const period = mode === 'period';
       const projects = report.projects;
@@ -170,25 +223,29 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
           label={i => period ? periodOptions[i] : i ? names.project(projects[i - 1]) : allProjects} />
       </>;
     } else if (mode !== 'list') {
-      const canTrend = current && 'daily' in current;
+      const canTrend = !diagnostics && current && 'daily' in current;
       if (documentWidth !== width) {
         if (mode === 'help') document = helpLines(report, width, motion);
+        else if (mode === 'warning') document = warningDetails(report.diagnostics[warningIndex], width, files[fileIndex]);
         else if (mode === 'trend' && canTrend) document = trend(current, width, report.activity.daily);
         else document = detailLines(current, view, width);
         documentWidth = width;
       }
       const title = mode === 'trend' ? (width < 56 ? '↗ Trend' : '↗ Trend · unique sessions per day') : '◇ Details';
-      page = available - 3 - Number(roomy);
+      const inspecting = mode === 'warning' && files.length > 0;
+      page = available - 3 - Number(roomy) - Number(inspecting);
       limit = Math.max(0, document.length - page);
       position = Math.min(position, limit);
       const range = limit ? `${position + 1}–${position + page}/${document.length}` : '';
       const scroll = range ? [range, '↑↓ scroll'] : ['↑↓ scroll'];
       if (width >= (range ? range.length + 32 : 52)) scroll.push('PgUp/PgDn', 'Home/End');
       footer.push(shortcuts(...scroll));
-      if (canTrend && mode !== 'help') footer.push(shortcuts(mode === 'trend' ? 't details' : 't trend', 'Esc back', 'q quit'));
+      if (inspecting) footer.push(notice ? { text: notice, tone: 'highlight' } : shortcuts('o folder', 'c copy full path'));
+      if (mode === 'warning') footer.push(shortcuts('r rescan', 'Esc back', 'q quit'));
+      else if (canTrend && mode !== 'help') footer.push(shortcuts(mode === 'trend' ? 't details' : 't trend', 'Esc back', 'q quit'));
       else footer.push(shortcuts('Esc back', 'q quit'));
       body = <>
-        <Badge>{mode === 'help' ? '? Help · Sikill' : clip(`${title} · ${label(current)}`, width)}</Badge>
+        <Badge>{mode === 'help' ? '? Help · Sikill' : mode === 'warning' ? 'Scan diagnostics · Details' : clip(`${title} · ${label(current)}`, width)}</Badge>
         {roomy && <box height={1} flexDirection="row"><Divider /></box>}
         <Lines lines={document.length ? document.slice(position, position + page) : [{ text: 'No daily data yet.' }]} width={width} />
       </>;
@@ -198,11 +255,12 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       if (searching) {
         footer.push({ text: '⌕ Search', tone: 'accent' }, shortcuts('Enter apply', 'Esc cancel'));
       } else {
-        if (warnings || incompleteSessions) footer.push({
-          text: width >= 64 ? `! Scan warnings: ${warnings} overall · Incomplete sessions: ${incompleteSessions} in view`
-            : `! ${warnings} warnings · ${incompleteSessions} incomplete`,
+        if (warnings) footer.push({
+          text: width >= 64 ? `! Scan warnings: ${warnings} overall · w details · ${incompleteSessions} incomplete in view`
+            : `! ${warnings} warnings [w] · ${incompleteSessions} incomplete`,
           tone: 'warning',
         });
+        else if (incompleteSessions) footer.push({ text: `! ${incompleteSessions} incomplete sessions in view`, tone: 'warning' });
         const multiple = tabs[tab].views.length > 1;
         const motionKey = `m motion:${motion ? 'on' : 'off'}`;
         if (emptyOverview) {
@@ -343,6 +401,20 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       summaryWidth = 0;
       list = items(report, view, filtered, stats.unobserved);
       filter(query, refresh ? rows[selected] : undefined);
+      if (mode === 'warnings' || mode === 'locations' || mode === 'warning') {
+        const group = previous?.diagnostics[mode === 'warnings' ? position : warningIndex];
+        const match = report.diagnostics.findIndex(item => item.agent === group?.agent && item.code === group.code);
+        if (mode === 'warnings' || match < 0) open('warnings', Math.max(0, match));
+        else {
+          warningIndex = match;
+          const path = files[mode === 'locations' ? position : fileIndex]?.path;
+          files = inspection?.files(report.diagnostics[match]) ?? [];
+          const index = files.findIndex(file => file.path === path);
+          if (!files.length) open('warning');
+          else if (mode === 'locations' || index < 0) open('locations', Math.max(0, index));
+          else fileIndex = index;
+        }
+      }
       documentWidth = 0;
       if (motion && view === 'Overview' && !query && chartChanged(previous, report)) {
         frame = 0;
@@ -356,6 +428,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
 
   function open(next: Mode, at = 0) {
     mode = next;
+    if (next !== 'locations' && next !== 'warning') files = [];
     position = at;
     documentWidth = 0;
     if (next === 'list') document = [];
@@ -382,7 +455,8 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       stopAnimation();
       return draw();
     }
-    if (loading) return;
+    if (loading || acting) return;
+    notice = '';
     stopAnimation();
     if (name === 'r') {
       if (mode === 'period' || mode === 'project') open('list');
@@ -394,13 +468,27 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       if (name === 'escape') error = undefined;
       return draw();
     }
+    if ((name === 'o' || name === 'c') && inspection && files.length) {
+      const file = files[mode === 'locations' ? position : fileIndex];
+      acting = true;
+      notice = name === 'c' ? 'Copying path…' : 'Opening folder…';
+      draw();
+      void inspection.perform(name, file).then(message => {
+        acting = false;
+        notice = message;
+        draw();
+      });
+      return;
+    }
     const listing = mode === 'list';
     const target = move(name, listing ? selected : position, limit, page);
     if (target !== undefined) {
       if (listing) selected = target;
       else position = target;
     } else if (name === 'escape') {
-      if (!listing) open('list');
+      if (mode === 'warning' && files.length) open('locations', fileIndex);
+      else if (mode === 'warning' || mode === 'locations') open('warnings', warningIndex);
+      else if (!listing) open('list');
       else if (query) {
         query = '';
         filter(query, rows[selected]);
@@ -412,10 +500,20 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       open('list');
       pending = load(false, nextDays, nextProject);
       return;
-    } else if (name === 't' && mode !== 'help' && rows[selected] && 'daily' in rows[selected]) {
+    } else if (mode === 'warnings') {
+      if (!enter || !report.diagnostics.length) return;
+      warningIndex = position;
+      files = inspection?.files(report.diagnostics[position]) ?? [];
+      open(files.length ? 'locations' : 'warning');
+    } else if (mode === 'locations') {
+      if (!enter) return;
+      fileIndex = position;
+      open('warning');
+    } else if (name === 't' && mode !== 'help' && mode !== 'warning' && rows[selected] && 'daily' in rows[selected]) {
       open(mode === 'trend' ? 'detail' : 'trend');
     } else if (!listing) return;
     else if (key.sequence === '?' || name === '?') open('help');
+    else if (name === 'w') open('warnings');
     else if (enter && rows[selected]) open('detail');
     else if (name === 'p') open('project', project === null ? 0 : report.projects.indexOf(project) + 1);
     else if (name === 'd') open('period', periods.indexOf(days));

@@ -1,11 +1,20 @@
 # Changelog
 
-## Unreleased
+## [0.3.0](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.0) · 2026-12-13
+
+[Native downloads](README.md#installation) · [Release assets and SHA-256 checksums](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.0)
+
+- Skills, Impact and Patterns group installations by name. Press `Enter` to see contributing sources. A task counts once per name. Recommendations still require evidence for one installation.
+- **Breaking JSON change:** [Migrate to `sources[]`](README.md#upgrading-json-consumers). Skill rows no longer represent individual installations. Pair and combination members now carry arrays of source IDs.
+- Press `w` for scan warnings grouped by agent and cause. Start with `--inspect` to [locate affected files](README.md#find-a-scan-warning). Only the interactive view can show these locations. JSON adds `diagnostics` without file paths.
+- Impact opens on the exact comparison behind a review or explains which evidence is missing. Unknown outcomes never count as successes.
+- A failing suite stays visible when another suite passes in the same command. Imports preserve child sessions and copied history boundaries. Muse tool events preserve usage and model identity. The first scan refreshes older cached facts.
+- A damaged OpenClaw archive or Zed thread no longer hides readable records from the same database. Scan errors omit private paths.
 
 - Use `1`–`5` or the arrow keys for Overview, Skills, Impact, Activity and Patterns. Use `Tab` or `Shift+Tab` within a tab. Press `f` in Impact for Needs review or in Pairs to exclude routine skills.
 - Overview shows the top five skills, review and unobserved counts, session duration and estimated cost. Press `2` for the full ranking.
 - Removed the Stats tab. Press `4` for Daily and `Enter` on a date for hourly loads. The JSON activity fields are unchanged.
-- [Build or download Sikill](README.md#installation) for Linux x64 and ARM64 (glibc or musl), macOS Intel and Apple Silicon, or Windows x64. Linux selects the OpenTUI library for the local C runtime. These builds are available through GitHub Actions, not the v0.2.0 release.
+- Download native builds for Linux x64 and ARM64 (glibc or musl), macOS Intel and Apple Silicon, or Windows x64. The Linux builds use the renderer for the target C library.
 
 ## [0.2.0](https://github.com/salmanfaris06/sikill/releases/tag/v0.2.0) · 2026-12-13
 

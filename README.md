@@ -27,9 +27,9 @@ Explore local sessions and compare task outcomes with and without a skill, direc
 | :---: | :---: |
 | [![Skills loaded in subagent sessions](docs/tui/subagents.png)](docs/tui/subagents.png) | [![Installed skills with no recorded loads in the selected period](docs/tui/unobserved.png)](docs/tui/unobserved.png) |
 
-| Impact | Impact · Task outcomes |
+| Impact | Impact · Review evidence |
 | :---: | :---: |
-| [![Evidence coverage and recommendations for each skill](docs/tui/impact.png)](docs/tui/impact.png) | [![Observed and unknown outcomes for tasks that loaded tdd](docs/tui/impact-details.png)](docs/tui/impact-details.png) |
+| [![Coverage and recommendations by skill name](docs/tui/impact.png)](docs/tui/impact.png) | [![Exact comparison and separate recommendations for two tdd installations](docs/tui/impact-details.png)](docs/tui/impact-details.png) |
 
 | Activity · Daily | Activity · Hourly |
 | :---: | :---: |
@@ -43,14 +43,22 @@ Explore local sessions and compare task outcomes with and without a skill, direc
 | :---: | :---: |
 | [![Pairs of skills loaded in the same task](docs/tui/pairs.png)](docs/tui/pairs.png) | [![Full sets of skills loaded together, ranked by task count](docs/tui/combinations.png)](docs/tui/combinations.png) |
 
-All previews use the same 30 days of synthetic activity. Select an image to open it at full size.
+| Scan diagnostics | Inspect a file |
+| :---: | :---: |
+| [![Warnings grouped by agent and cause](docs/tui/warnings.png)](docs/tui/warnings.png) | [![Missing working directory in a synthetic OMP session and suggested action](docs/tui/warning-details.png)](docs/tui/warning-details.png) |
+
+The previews use 30 days of synthetic activity. The diagnostics examples add seven scan warnings. Select an image to open it at full size.
 
 <details>
 <summary>More previews: details, trends, filters, search and help</summary>
 
 | Skill details | Daily trend |
 | :---: | :---: |
-| [![Source, load methods and task comparisons for code-review](docs/tui/skill-details.png)](docs/tui/skill-details.png) | [![Unique sessions per day for code-review](docs/tui/trend.png)](docs/tui/trend.png) |
+| [![Sessions and loads for code-review across two sources](docs/tui/skill-details.png)](docs/tui/skill-details.png) | [![Unique sessions per day for code-review](docs/tui/trend.png)](docs/tui/trend.png) |
+
+| Impact · Gather evidence | Scan diagnostics · Affected locations |
+| :---: | :---: |
+| [![Why diagnosing-bugs lacks an exact comparison](docs/tui/evidence-gap.png)](docs/tui/evidence-gap.png) | [![Three synthetic transcripts with invalid headers](docs/tui/locations.png)](docs/tui/locations.png) |
 
 | Subagent details | Installed sources |
 | :---: | :---: |
@@ -85,11 +93,11 @@ All previews use the same 30 days of synthetic activity. Select an image to open
 > [!TIP]
 > **[Linux and macOS builds](#installation)** · [Windows x64 download](https://github.com/salmanfaris06/sikill/releases/latest/download/sikill.exe) · [Release notes and checksums](https://github.com/salmanfaris06/sikill/releases/latest)
 >
-> Upgrading from v0.1.0? Sikill now scans all supported local agents by default. Use `--agent omp` to keep the previous history scope.
+> Upgrading to v0.3.0? [Update JSON consumers](#upgrading-json-consumers) for the new skill and pattern rows. Use `--agent omp` to keep the history scope of v0.1.0.
 
 ## Overview
 
-The [Overview preview](docs/tui/overview.png) shows **485 loads in 168 main sessions**. The chart counts every load. The ranking counts each skill once per session. For example, agents loaded `code-review` 167 times across 146 sessions. Press `2` to see the full ranking in **Skills**.
+The [Overview preview](docs/tui/overview.png) shows **516 loads in 168 main sessions**. The chart counts every load. The ranking counts each name once per session. Agents loaded `code-review` 165 times across 150 sessions. Press `2` for the full ranking, then `Enter` to [compare the two sources](docs/tui/skill-details.png).
 
 Sikill reads local history. It never signs in to an agent, downloads conversations or runs commands found in a transcript. You can [try it with sample data](docs/development.md) before scanning your own files.
 
@@ -188,7 +196,8 @@ Paths are representative defaults. `App` means the platform's application data d
 - [Overview](#overview) · [Supported agents](#supported-agents)
 - [Features](#features)
 - [Installation](#installation) · [Quick start](#quick-start) · [Build from source](#build-from-source)
-- [Usage](#usage) · [CLI and JSON](#cli-and-json) · [Keyboard shortcuts](#keyboard-shortcuts) · [Impact](#reading-the-impact-tab)
+- [Usage](#usage) · [Keyboard shortcuts](#keyboard-shortcuts) · [Impact](#reading-the-impact-tab) · [Scan warnings](#find-a-scan-warning)
+- [CLI and JSON](#cli-and-json) · [JSON migration](#upgrading-json-consumers)
 - [Data sources](#data-sources) · [Shared stores](#shared-stores) · [Local agents and imports](#local-agents-and-imports)
 - [Troubleshooting](#troubleshooting) · [Privacy](#privacy) · [Development](#development)
 
@@ -197,22 +206,23 @@ Paths are representative defaults. `App` means the platform's application data d
 - **Rank skills by session.** Separate main sessions from subagents. Inspect the dates and sources behind each row.
 - **Find gaps in your inventory.** See which installed skills had no observed loads in a project or period.
 - **Review task outcomes.** Compare test results, command failures and explicit corrections for similar tasks. Inspect the companion skills before drawing conclusions.
+- **Trace scan warnings.** Find skipped files, see what the report missed and rescan after a fix.
 - **Export the evidence.** Use the same report in the terminal and JSON. Keep project and source IDs distinct even when labels match.
 
 ## Installation
 
-The [v0.2.0 release](https://github.com/salmanfaris06/sikill/releases/tag/v0.2.0) contains the Windows executable. For Linux and macOS, [build from source](#build-from-source) or use a completed [Native builds run on main](https://github.com/salmanfaris06/sikill/actions/workflows/native.yml?query=branch%3Amain). Sign in to GitHub to download an artifact. These builds expire after 14 days.
+Download the file for your operating system and processor. Compare its SHA-256 with the [v0.3.0 release notes](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.0). Linux and macOS archives include license notices. Windows has a [separate license ZIP](https://github.com/salmanfaris06/sikill/releases/download/v0.3.0/sikill-licenses.zip).
 
 | System | x64 (Intel or AMD) | ARM64 |
 | --- | --- | --- |
-| Linux with glibc (Ubuntu, Debian, Fedora) | `sikill-linux-x64-gnu` | `sikill-linux-arm64-gnu` |
-| Linux with musl (Alpine) | `sikill-linux-x64-musl` | `sikill-linux-arm64-musl` |
-| macOS | `sikill-macos-x64` | `sikill-macos-arm64` (Apple Silicon) |
-| Windows | `sikill-windows-x64` | Not tested |
+| Linux with glibc (Ubuntu, Debian, Fedora) | [x64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.0/sikill-linux-x64-gnu.tar.gz) | [ARM64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.0/sikill-linux-arm64-gnu.tar.gz) |
+| Linux with musl (Alpine) | [x64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.0/sikill-linux-x64-musl.tar.gz) | [ARM64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.0/sikill-linux-arm64-musl.tar.gz) |
+| macOS | [Intel .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.0/sikill-macos-x64.tar.gz) | [Apple Silicon .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.0/sikill-macos-arm64.tar.gz) |
+| Windows | [sikill.exe](https://github.com/salmanfaris06/sikill/releases/download/v0.3.0/sikill.exe) | Not tested |
 
 ### Quick start
 
-**Linux and macOS:** Check `uname -m` (`x86_64` means x64, `aarch64` or `arm64` means ARM64). On Linux, `ldd --version` identifies the C library. Unzip the matching GitHub artifact and extract its `.tar.gz` file to preserve executable permissions. For example, on Ubuntu x64:
+**Linux and macOS:** Check `uname -m` (`x86_64` means x64, `aarch64` or `arm64` means ARM64). On Linux, `ldd --version` identifies the C library. Extract the downloaded archive to preserve executable permissions. For example, on Ubuntu x64:
 
 ```sh
 tar -xzf sikill-linux-x64-gnu.tar.gz
@@ -261,6 +271,7 @@ For a standalone build, replace `bun run start` with `./sikill` on Linux or macO
 bun run start --agents
 bun run start --agent claude,codex
 bun run start --agent omp --no-motion
+bun run start --inspect
 bun run start --agent claude --agent codex --json
 ```
 
@@ -286,20 +297,37 @@ Use `--agents` to inspect local history before choosing a filter. Repeat `--agen
 | `↑` · `↓` · `Enter` | Select a row and open its details. |
 | `d` · `p` | Choose 7, 30, 90 days or all time, or filter by project. |
 | `/` · `t` | Search the current list or view the selected skill's daily trend. |
-| `r` · `m` | Rescan session logs or toggle motion. |
+| `w` | Open scan diagnostics from any list. Press `Enter` for the impact and suggested action. |
+| `o` · `c` | With `--inspect`, open the parent folder or copy the selected location's full path. |
+| `r` · `m` | Rescan session logs and the skill inventory or toggle motion. |
 | `?` · `Esc` · `q` | Open help, go back, or quit. |
 
 Press `f` again to clear the current filter. Switching views or tabs clears the search and the `f` filter, but keeps the period and project.
 
 **Skills → Unobserved** lists installed skills alphabetically, once per name. A load from any source in a main session or subagent removes that name for the selected period and project. Press `Enter` to see the installed sources.
 
-The dashboard hides project and source hashes unless two labels would look the same. Details and JSON retain the identifiers.
+**Overview, Skills and Impact** show each skill name once per list. Press `Enter` for the source IDs and counts. If a task loaded two installations of `audit`, Impact counts one task. Recommendations still use evidence from one installation at a time.
+
+**Patterns** groups pairs and combinations by skill name. Details list the sources that contributed to each pattern. The project picker shows hashes when project names collide.
 
 See [how Sikill counts activity](docs/metrics.md) for routine skills, pairs, and the difference between a task and a session.
 
+### Find a scan warning
+
+Press `w` from any list. [Scan diagnostics](docs/tui/warnings.png) groups warnings by agent and issue. **Skills** marks inventory problems. Warnings cover all projects and periods. [Incomplete sessions](docs/metrics.md#data-gaps) count only sessions with matching loads in the current view.
+
+1. To see filenames, start `sikill --inspect` in a terminal. Keep your usual input options. Without `--inspect`, `Enter` shows only the problem, impact and suggested action.
+2. Press `w`, select a warning and press `Enter` for [affected locations](docs/tui/locations.png). Several rejected records can share one database. If a directory was unreadable, the directory itself appears.
+3. Select a location and press `Enter` for [details](docs/tui/warning-details.png). Press `o` to open its parent folder or `c` to copy the full path. Check the original export or a backup before changing any history.
+4. After a fix, press `r`. A resolved location disappears. `Esc` goes back one level. Sikill never edits the source files.
+
+`o` needs a desktop file manager. `c` uses the system clipboard on Windows or macOS. On Linux it needs `wl-copy`, `xclip` or `xsel`. Check [privacy](#privacy) before sharing screenshots.
+
 ### Reading the Impact tab
 
-In the [Impact preview](docs/tui/impact.png), `tdd` shows **82% evidence coverage**. Of the 51 tasks that loaded it, 42 had an observable outcome. The other nine had unknown outcomes. That percentage is not a success rate. A task can appear under several skills but counts only once in the total at the top.
+In the [Impact preview](docs/tui/impact.png), `tdd` shows **87% evidence coverage**. Of the 52 tasks that loaded it, 45 had an observable outcome. The other seven had unknown outcomes. That percentage is not a success rate.
+
+[Review details](docs/tui/impact-details.png) show 8 failed test commands in 20 matched tasks with one `tdd` installation, versus 2 in 20 without it. The other installation has no measured outcomes. [Gather evidence](docs/tui/evidence-gap.png) explains what is missing before a comparison can inform a recommendation. A task can appear under several skills but counts only once in the total at the top.
 
 Press `Enter` to inspect test results, command exit status, and user corrections. A successful test command alone doesn't prove the tests passed. Tokens, estimated cost, duration, and tool calls cover the entire task.
 
@@ -314,7 +342,7 @@ To assess `tdd`, Sikill can compare tasks that loaded `code-review` + `tdd` agai
 
 ```text
 sikill [--agent ID ...] [--sessions DIR] [--skills DIR ...] [--db FILE]
-       [--agents] [--json] [--no-motion]
+       [--agents] [--json] [--inspect] [--no-motion]
 ```
 
 | Option | Behavior |
@@ -324,15 +352,30 @@ sikill [--agent ID ...] [--sessions DIR] [--skills DIR ...] [--db FILE]
 | `--sessions DIR` | Replace automatic discovery. Read OMP JSONL by default, or choose a single `--agent ID` for a [transcript import](#local-agents-and-imports). |
 | `--skills DIR` | Replace the default inventory with a directory containing `*/SKILL.md`. Repeat for multiple directories. |
 | `--db FILE` | Choose a SQLite cache file. Defaults to `~/.sikill/stats.sqlite`. |
-| `--json` | Print a 30-day report for all projects and exit. |
+| `--json` | Print a 30-day report for all projects, including scan-wide `diagnostics`, and exit. |
+| `--inspect` | Show relative warning locations in the interactive dashboard only. |
 | `--no-motion` | Start without animations. |
 | `-h`, `--help` | Show CLI help. |
 
 Sikill prints JSON when either input or output isn't an interactive terminal. Read `coverage` for overall evidence coverage, `main[].impact` for individual skills, and `combinations[].contrasts` for matched comparisons. Unlike **Unobserved**, `unused` keeps separate inventory entries by source.
 
+Read [scan diagnostics](docs/metrics.md#data-gaps) in `diagnostics[]`. A clean scan returns an empty array. `--inspect` never adds file locations to JSON.
+
 For a project's local inventory, start Sikill in that project's directory. Changing the project filter doesn't scan another directory. Use `--skills` to choose the inventory explicitly.
 
 To inspect the evidence without opening the dashboard, run `bun run start --agents --json`. It returns an array. A regular report includes that array as `agents`. The [agent totals](docs/metrics.md#agent-status) cover the **whole scan**, including subagents, while the chart covers main sessions in the selected period.
+
+### Upgrading JSON consumers
+
+Version 0.3.0 groups skills by name. Update consumers that treated a row as one installation.
+
+| Previous lookup | v0.3.0 lookup |
+| --- | --- |
+| `main[].source`, `subagents[].source` | Iterate `sources[]` on the row. Each installation has `source`, `sessions` and `loads`. |
+| `main[].comparisons`, `main[].impact.exploratory` | Read `comparisons` and `exploratory` under `main[].sources[]`. |
+| `pairs[].skills[].source`, `combinations[].skills[].source` | Read the array of source IDs in each member's `sources`. |
+
+Use the [row totals](docs/metrics.md#sessions-and-activity) for distinct sessions and tasks. Adding per-source counts can count the same session or task twice. The row's recommendation is the highest priority among its sources, not a new comparison of pooled samples.
 
 ## Data sources
 
@@ -376,7 +419,8 @@ Use **All time** in the terminal if these dates fall outside the 30-day JSON win
 
 | Symptom | What to check |
 | --- | --- |
-| Empty chart | Press `d` and select **All time**. Press `?` then `End` to see local agent data. Press `2` then `Tab` for subagent activity. |
+| Empty chart | Press `d` and select **All time**. Press `?` then `End` to see local agent data. Press `Esc`, `2`, then `Tab` for subagent activity. |
+| A warning persists after filtering | [Locate the affected file](#find-a-scan-warning). Filters do not change scan warnings. Press `r` after correcting the problem. |
 | Agent appears but has no loads | Check its [status](docs/metrics.md#agent-status). For `usage-only`, import a transcript with instructions and timestamps. |
 | Claude Desktop reports `unrecognized` | The binary IndexedDB manifest identifies a store, not a verified load. Use retained Code or Cowork JSONL, or import an export. |
 | No comparison in Impact | Check for a known project, task type, model and measured outcomes. A baseline must come from the same agent. |
@@ -386,6 +430,8 @@ Use **All time** in the terminal if these dates fall outside the 30-day JSON win
 ## Privacy
 
 Sikill scans local logs at startup and when you press `r`. The cache stores metrics and identifiers, not conversation text, code, commands, or tool output. Check project names, skill names, and session IDs before sharing JSON or screenshots.
+
+`--inspect` keeps warning locations in memory, outside the cache and JSON reports. Relative paths can identify projects or sessions in screenshots. Pressing `c` copies an absolute path, which may persist in clipboard history.
 
 ## Development
 

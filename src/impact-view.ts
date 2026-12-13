@@ -1,5 +1,5 @@
-import type { Comparison, Counts, Exploratory, Indicator, OutcomeSummary, Row, SkillImpact, TaskMetrics } from './model';
-import { amount, cell, clip, indicators, kinds, line, meter, points, skillCells, skillList, source, wrap, type Line, type SkillHint, type Tone } from './view';
+import type { Comparison, Counts, Exploratory, Indicator, Installation, OutcomeSummary, Row, SkillImpact, TaskMetrics } from './model';
+import { amount, cell, clip, detailWriter, indicators, kinds, line, meter, points, skillList, source, type DetailWriter, type Line, type Tone } from './view';
 
 const actions = {
   insufficient: 'Gather evidence', retain: 'Keep for now',
@@ -12,10 +12,6 @@ const actionTones = {
 const shortActions = {
   insufficient: 'Gather', retain: 'Keep', review: 'Review', improve: 'Fix',
 };
-const reasons = {
-  insufficient: 'No exact comparison has at least 10 measured tasks in each group for the same indicator.',
-  retain: 'At least one exact comparison has 10 or more measured tasks in each group. None triggered a review.',
-};
 
 function percent(part: number, total: number): string {
   if (!total) return '—';
@@ -25,19 +21,18 @@ function percent(part: number, total: number): string {
   return `${value}%`;
 }
 
-export function impactLine(width: number, row?: Row, hint?: SkillHint): Line {
+export function impactLine(width: number, row?: Row): Line {
   const data = row?.impact;
   const full = width >= 56;
-  const originWidth = width >= 86 ? Math.min(32, Math.floor(width / 4)) : 0;
   const count = data ? `${data.observed}/${data.tasks}` : row ? '—' : full ? 'Observed/tasks' : 'Observed';
   const rate = data ? percent(data.observed, data.tasks) : row ? '—' : '%';
   const label = data ? `${actionIcons[data.recommendation]} ${(full ? actions : shortActions)[data.recommendation]}`
     : row ? '—' : full ? 'Recommendation' : 'Action';
   const action = cell(label, full ? 18 : 9);
   const barWidth = width >= 68 ? 10 : 0;
-  const countWidth = Math.min(width - action.length - originWidth - barWidth - 12, Math.max(full ? 14 : 9, count.length));
-  const size = width - originWidth - action.length - countWidth - 7 - barWidth;
-  const name = skillCells(row, hint, size, originWidth ? originWidth - 1 : 0);
+  const countWidth = Math.min(width - action.length - barWidth - 12, Math.max(full ? 14 : 9, count.length));
+  const size = width - action.length - countWidth - 7 - barWidth;
+  const name = cell(row?.name ?? 'Skill', size);
   const bar = !barWidth ? [] : row ? meter(data?.observed ?? 0, data?.tasks ?? 0, barWidth, 'highlight')
     : [{ text: cell('Coverage', barWidth) }];
   return line([
@@ -51,56 +46,47 @@ function result({ bad, known }: Counts): string {
   return known ? `${bad}/${known} (${percent(bad, known)})` : 'not measured';
 }
 
-type AddLine = (text: string, tone?: Line['tone']) => void;
+type AddLine = DetailWriter['add'];
 
-function writer(lines: Line[], width: number): AddLine {
-  return (text, tone) => {
-    for (const part of wrap(text, width)) lines.push({ text: part, tone });
-  };
-}
-
-function outcomes(summary: OutcomeSummary, add: AddLine) {
+function outcomes(summary: OutcomeSummary, { add, section, stat }: DetailWriter) {
   const { tasks, observed, incomplete } = summary;
   const unknown = tasks - observed;
-  add(`◎ Observed outcomes: ${observed}/${tasks} ${tasks === 1 ? 'task' : 'tasks'} (${percent(observed, tasks)})`, 'accent');
-  add(`Unknown outcomes: ${unknown} ${unknown === 1 ? 'task' : 'tasks'}, including ${incomplete} from incomplete sessions.`);
+  stat('Observed outcomes', `${observed}/${tasks} ${tasks === 1 ? 'task' : 'tasks'} (${percent(observed, tasks)})`, 'highlight');
+  stat('Unknown outcomes', `${unknown} ${unknown === 1 ? 'task' : 'tasks'}`);
+  if (incomplete) stat('From incomplete sessions', String(incomplete));
   if (!observed) return;
-  add('');
-  add('▥ Adverse outcomes by indicator (adverse/measured)', 'accent');
+  section('Adverse outcomes', 'Adverse/measured');
   if (summary.outcomes.testCommand) add('Test command status and test results count separately.', 'muted');
   for (const key of Object.keys(indicators) as Indicator[]) {
     const count = summary.outcomes[key];
     if (!count?.known) continue;
-    add(`${indicators[key]}: ${result(count)} · ${tasks - count.known} unknown`);
+    stat(indicators[key], `${result(count)} · ${tasks - count.known} unknown`);
   }
 }
 
 export function combinationEvidence(summary: OutcomeSummary, width: number): Line[] {
-  const lines: Line[] = [];
-  const add = writer(lines, width);
-  outcomes(summary, add);
-  add('These outcomes describe tasks that used this combination. They do not establish the cause.', 'muted');
-  return lines;
+  const doc = detailWriter(width);
+  outcomes(summary, doc);
+  doc.add('These outcomes do not establish the cause.', 'muted');
+  return doc.lines;
 }
 
-function metrics(data: SkillImpact, add: AddLine) {
-  add('');
-  add('∑ Averages per task · n = measured tasks', 'accent');
+function metrics(data: SkillImpact, { add, section, stat }: DetailWriter) {
+  section('Averages per task', 'n = measured tasks');
   add('Metrics cover the whole task, not just this skill. They exclude incomplete sessions.', 'muted');
   function metric(key: keyof TaskMetrics, label: string, showTotal = false) {
     const { total, known } = data.metrics[key];
-    if (!known) return add(`${label}: not measured (n=0)`, 'muted');
+    if (!known) return stat(label, 'not measured (n=0)', 'muted');
     const mean = total / known;
     const value = key === 'cost' ? `USD ${amount.format(mean)}` : key === 'durationMs'
       ? `${amount.format(mean / 1000)} seconds` : mean.toLocaleString('en-US', { maximumFractionDigits: 2 });
-    add(`${label}: ${value} (n=${known})${showTotal ? ` · total ${total}` : ''}`);
+    stat(label, `${value} (n=${known})${showTotal ? ` · total ${total}` : ''}`);
   }
   metric('tokens', 'Tokens');
   metric('cost', 'Estimated cost');
   metric('durationMs', 'Duration');
   metric('toolCalls', 'Tool calls');
-  add('');
-  add('✓ Checks after the final combination loaded', 'accent');
+  section('Checks after the final combination loaded');
   metric('checks', 'Completed', true);
   metric('retries', 'Retried after failure', true);
   metric('recoveries', 'Passed after failure', true);
@@ -130,15 +116,26 @@ function comparison(c: Comparison | Exploratory, add: AddLine) {
   }
 }
 
-function trigger(c: Comparison, add: AddLine) {
-  add(`Exact · ${indicators[c.indicator]} · adverse/measured`, 'warning');
-  add(`With skill: ${result(c.withSkill)} · Without skill: ${result(c.baseline)}`);
-  add(`${points.format(c.delta!)} percentage points · Project: ${c.project}`, 'highlight');
-}
-
-function reviewEvidence(comparisons: Comparison[], action: 'review' | 'improve', add: AddLine) {
+function reviewEvidence(item: Installation, action: 'review' | 'improve', width: number, doc: DetailWriter) {
+  const { add, stat } = doc;
+  function trigger(c: Comparison) {
+    const difference = `${points.format(c.delta!)} percentage points`;
+    if (width < 56) {
+      add(`Exact · ${indicators[c.indicator]} · adverse`, 'warning');
+      stat('With skill', result(c.withSkill));
+      stat('Without skill', result(c.baseline));
+      add(difference, 'highlight');
+      add(`Project: ${c.project}`, 'muted');
+    } else {
+      add(`Exact · ${indicators[c.indicator]} · adverse/measured`, 'warning');
+      add(`With skill: ${result(c.withSkill)} · Without skill: ${result(c.baseline)}`);
+      add(`${difference} · Project: ${c.project}`, 'highlight');
+    }
+  }
+  const { comparisons } = item;
   add(`${actionIcons[action]} ${actions[action]}`, actionTones[action]);
-  if (action === 'review') return trigger(comparisons.find(c => c.review)!, add);
+  add(`Source: ${source(item)}`, 'highlight');
+  if (action === 'review') return trigger(comparisons.find(c => c.review)!);
 
   const first = new Map<Indicator, Comparison>();
   for (const c of comparisons) {
@@ -146,47 +143,99 @@ function reviewEvidence(comparisons: Comparison[], action: 'review' | 'improve',
     const prior = first.get(c.indicator);
     if (!prior) first.set(c.indicator, c);
     else if (prior.project !== c.project) {
-      trigger(prior, add);
-      trigger(c, add);
+      trigger(prior);
+      trigger(c);
       return;
     }
   }
 }
 
-export function impactDetails(row: Row, width: number): Line[] {
-  const lines: Line[] = [];
-  const add = writer(lines, width);
-  const data = row.impact;
-  if (data?.recommendation === 'review' || data?.recommendation === 'improve') {
-    reviewEvidence(row.comparisons, data.recommendation, add);
+function evidenceGap(data: SkillImpact, sources: Installation[], width: number, add: AddLine) {
+  add(`${actionIcons.insufficient} ${actions.insufficient}`, actionTones.insufficient);
+  if (!data.tasks) return add('No qualifying tasks with this skill in this selection.');
+  if (!data.observed) {
+    const n = data.incomplete;
+    return add('No measured outcomes.' + (n ? ` ${n} ${n === 1 ? 'task' : 'tasks'} came from incomplete sessions.` : ''));
   }
-  if (Bun.stringWidth(row.name) + '◇ Details · '.length > width) add(row.name, 'accent');
-  add(`▱ Source: ${source(row)} · Main sessions: ${row.sessions} · Loads: ${row.loads}`, 'highlight');
+  if (!data.eligible) return add('No measured tasks have all grouping details.');
+
+  let closest: { comparison: Comparison; installation: Installation } | undefined;
+  let missing = Infinity;
+  for (const item of sources) {
+    for (const c of item.comparisons) {
+      if (c.match !== 'exact') continue;
+      const gap = Math.max(0, 10 - c.withSkill.known) + Math.max(0, 10 - c.baseline.known);
+      if (gap < missing) {
+        closest = { comparison: c, installation: item };
+        missing = gap;
+      }
+    }
+  }
+  if (!closest) return add('No exact comparison recorded. Companion skills must match.');
+
+  const { indicator, project, kind, model, agent, withSkill, baseline, companions } = closest.comparison;
+  const title = `Exact · ${indicators[indicator]}`;
+  const group = `${kinds[kind] ?? kind} · ${model} · ${agent ?? 'omp'}`;
+  const subject = `${title} · ${project}`;
+  const heading = `${subject} · ${group}`;
+  const measured = `Measured: ${withSkill.known} with, ${baseline.known} without.`;
+  const fits = Bun.stringWidth(heading) <= width;
+  const showProject = Bun.stringWidth(subject) <= width;
+  add(fits ? heading : showProject ? subject : title, 'accent');
+  add(`${measured} Need 10 each.`);
+  add(`Source: ${source(closest.installation)}`, 'highlight');
+  if (!fits) add(showProject ? group : `${project} · ${group}`);
+  add(`Companion skills: ${skillList(companions)}`);
+}
+
+export function impactDetails(row: Row, width: number): Line[] {
+  const doc = detailWriter(width);
+  const { lines, add, section, stat, summary } = doc;
+  const data = row.impact;
   if (!data) {
     add('Impact data unavailable.', 'muted');
     return lines;
   }
-  const { recommendation } = data;
-  if (recommendation === 'retain' || recommendation === 'insufficient') {
-    add(`${actionIcons[recommendation]} ${actions[recommendation]}`, actionTones[recommendation]);
-    add(reasons[recommendation]);
+  const lead = row.sources[0];
+  if (data.recommendation === 'review' || data.recommendation === 'improve') {
+    reviewEvidence(lead, data.recommendation, width, doc);
+  } else if (data.recommendation === 'insufficient') {
+    evidenceGap(data, row.sources, width, add);
+  } else {
+    add(`${actionIcons.retain} ${actions.retain}`, actionTones.retain);
+    add(`Source: ${source(lead)}`, 'highlight');
+    add('At least one exact comparison has 10 or more measured tasks in each group. None triggered a review.');
   }
-  add('');
-  outcomes(data, add);
-  add(`Tasks eligible for grouping by agent, project, model and task type: ${data.eligible}`);
-  metrics(data, add);
-  add('');
-  add('⇄ Adverse outcome comparisons', 'accent');
-  add('The agent, project, model and task type match. Difference = rate with skill minus rate without skill. This does not prove causation.', 'muted');
-  add('≡ Exact and similar matches', 'highlight');
-  add('Exact: companion skills match. Review if each group has ≥10 measured tasks and the difference is ≥20 percentage points.', 'muted');
-  add('Similar: routine skills also differ. These comparisons do not affect the recommendation.', 'muted');
-  if (!row.comparisons.length) add('No comparable task groups yet.');
-  for (const c of row.comparisons) comparison(c, add);
-  add('');
-  add('◇ Exploratory · companion skills may differ', 'highlight');
+  if (Bun.stringWidth(row.name) + '◇ Details · '.length > width) add(row.name, 'accent');
+  section('Sources', 'Observed/tasks · Action');
+  for (const item of row.sources) {
+    const action = item.recommendation!;
+    const count = `${item.evidence?.observed ?? 0}/${item.evidence?.tasks ?? 0}`;
+    stat(source(item), `${count} · ${width < 56 ? shortActions[action] : actions[action]}`, actionTones[action]);
+  }
+  if (row.sources.length > 1) add('Tasks can overlap. Each recommendation uses one source.', 'muted');
+  section('All sources');
+  summary(`Main sessions: ${row.sessions}`, `Loads: ${row.loads}`);
+  outcomes(data, doc);
+  stat('Eligible for comparison', String(data.eligible));
+  metrics(data, doc);
+  section('Exact and similar matches');
+  add('Agent, project, model and task type match. Difference = rate with skill minus rate without skill. This does not prove causation.', 'muted');
+  add('Exact: companion installations match. Review requires ≥10 measured tasks per group and a difference of ≥20 percentage points.', 'muted');
+  add('Similar: routine installations may differ. These comparisons do not affect the recommendation.', 'muted');
+  if (!row.sources.some(s => s.comparisons.length)) add('No comparable task groups yet.');
+  for (const item of row.sources) {
+    if (!item.comparisons.length) continue;
+    add(`Source: ${source(item)}`, 'highlight');
+    for (const c of item.comparisons) comparison(c, add);
+  }
+  section('Exploratory', 'Companions may differ');
   add('Other skills may affect the outcome. These comparisons do not affect the recommendation.', 'muted');
-  if (!data.exploratory.length) add('No indicator has measurements in both groups.');
-  for (const c of data.exploratory) comparison(c, add);
+  if (!row.sources.some(s => s.exploratory.length)) add('No indicator has measurements in both groups.');
+  for (const item of row.sources) {
+    if (!item.exploratory.length) continue;
+    add(`Source: ${source(item)}`, 'highlight');
+    for (const c of item.exploratory) comparison(c, add);
+  }
   return lines;
 }

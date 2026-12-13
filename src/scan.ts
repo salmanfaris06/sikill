@@ -7,8 +7,11 @@ import type { AgentStatus, Session, Snapshot } from './model';
 import type { AgentCatalog, Source } from './agents';
 import { databaseSessions } from './databases';
 import { fileSession, usageAvailable } from './files';
+import { scanIssues, type ScanDiagnostic } from './diagnostics';
+import type { Inspection } from './inspect';
 
 export type ScanOptions = {
+  inspection?: Inspection;
   sessions: string | AgentCatalog;
   explicit?: boolean;
   filter?: ReadonlySet<string>;
@@ -21,7 +24,8 @@ function ioError(error: unknown): error is NodeJS.ErrnoException {
     ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'EBUSY', 'ELOOP', 'EIO'].includes(String(error.code));
 }
 
-async function inventory(roots: ScanOptions['roots'], snapshot: Snapshot, signal?: AbortSignal) {
+async function inventory(roots: ScanOptions['roots'], snapshot: Snapshot,
+  warn: (code: ScanDiagnostic['code'], root: string, file: string, agent?: AgentStatus, reason?: string) => void, signal?: AbortSignal) {
   const seen = new Set<string>();
   const aliases = new Map<string, string>();
   for (const root of roots) {
@@ -31,7 +35,7 @@ async function inventory(roots: ScanOptions['roots'], snapshot: Snapshot, signal
       entries = await readdir(root.dir, { withFileTypes: true });
     } catch (error) {
       if (!ioError(error)) throw error;
-      if (!root.optional || error.code !== 'ENOENT') snapshot.warnings++;
+      if (!root.optional || error.code !== 'ENOENT') warn('skill-directory', root.dir, root.dir, undefined, error.code);
       continue;
     }
     for (const entry of entries) {
@@ -51,13 +55,13 @@ async function inventory(roots: ScanOptions['roots'], snapshot: Snapshot, signal
           if (meta?.enabled === false) continue;
           name = skillName(meta?.name) ?? name;
         }
-        if (!name) { snapshot.warnings++; continue; }
+        if (!name) { warn('skill-name', root.dir, file); continue; }
         seen.add(source);
         snapshot.inventory.push({ name, source, project: root.project });
       } catch (error) {
-        if (error instanceof SyntaxError || ioError(error)) {
-          if (!(ioError(error) && error.code === 'ENOENT')) snapshot.warnings++;
-        } else throw error;
+        if (error instanceof SyntaxError) warn('skill-yaml', root.dir, file);
+        else if (!ioError(error)) throw error;
+        else if (error.code !== 'ENOENT') warn('skill-read', root.dir, file, undefined, error.code);
       }
     }
   }
@@ -78,7 +82,20 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
     agents.set(id, { id, name, files: 0, sessions: 0, loads: 0, warnings: 0, status: 'not-found' });
   }
   const selected = [...agents.values()].filter(agent => !options.filter || options.filter.has(agent.id));
-  const snapshot: Snapshot = { sessions: [], inventory: [], warnings: 0, agents: selected };
+  const snapshot: Snapshot = { sessions: [], inventory: [], warnings: 0, diagnostics: [], agents: selected };
+  const groups = new Map<string, ScanDiagnostic>();
+  function warn(code: ScanDiagnostic['code'], root: string, file: string, agent?: AgentStatus, reason?: string) {
+    if (agent) agent.warnings++;
+    snapshot.warnings++;
+    const key = `${agent?.id ?? ''}:${code}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = { agent: agent?.id ?? null, code, count: 0, ...scanIssues[code] };
+      groups.set(key, group);
+    }
+    group.count++;
+    options.inspection?.record(group, root, file, reason);
+  }
   const scanned = new Set<string>();
   const scopes = new Set<string>();
   const seen = new Map<string, number>();
@@ -94,11 +111,6 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
     const get = db.query<{ facts: string }, [string, string]>('SELECT facts FROM cache WHERE scope = ? AND file = ?');
     const save = db.prepare('INSERT OR REPLACE INTO cache VALUES (?, ?, ?, ?)');
     const discard = db.prepare('DELETE FROM cache WHERE scope = ? AND file = ?');
-    function warn(agent: AgentStatus) {
-      agent.warnings++;
-      snapshot.warnings++;
-    }
-
     function include(owner: AgentStatus, session: Session) {
       const index = seen.get(session.id);
       if (index !== undefined) {
@@ -155,7 +167,7 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
           complete = false;
           if (!depth && !explicit && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return;
           if (!depth && explicit && error.code !== 'ENOENT') throw new Error('Cannot read the session directory. Check --sessions and read permissions.');
-          warn(agent);
+          warn(error.code === 'ENOENT' ? 'missing-directory' : 'unreadable-directory', root, dir, agent, error.code);
           return;
         }
         const siblings = agent.id === 'jcode' ? new Set(entries.filter(e => e.isFile()).map(e => e.name)) : undefined;
@@ -205,7 +217,7 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
             if (sqlite) {
               // A live WAL may change without changing the database stamp. Always read a fresh snapshot.
               const warnings = agent.warnings;
-              sessions = await databaseSessions(agent.id, file, signal, () => warn(agent));
+              sessions = await databaseSessions(agent.id, file, signal, code => warn(code, root, file, agent));
               if (!sessions.length && agent.warnings > warnings) continue;
             } else {
               const info = await stat(file, { bigint: true });
@@ -216,12 +228,14 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
                 stamp += `:${side.size}:${side.mtimeNs}:${side.ctimeNs}`;
               }
               const cached = stamp === oldStamp ? get.get(scope, key) : null;
-              const session: Session | null = cached ? JSON.parse(cached.facts) : await fileSession(client, file, nested, signal, portable, journal);
+              let reason: string | undefined;
+              const session: Session | null = cached ? JSON.parse(cached.facts) : await fileSession(client, file, nested, signal, portable,
+                journal, options.inspection && client === 'omp' ? message => { reason = message; } : undefined);
               if (!session) {
                 discard.run(scope, key);
                 agent.files++;
                 agent.status = 'unrecognized';
-                if (agent.id === 'omp' || explicit) warn(agent);
+                if (agent.id === 'omp' || explicit) warn(client === 'omp' && !portable ? 'invalid-header' : 'unrecognized-session', root, file, agent, reason);
                 continue;
               }
               if (!cached) save.run(scope, key, stamp, JSON.stringify(session));
@@ -259,8 +273,19 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
             }
           } catch (error) {
             signal?.throwIfAborted();
-            if (!(error instanceof SyntaxError) && !ioError(error) && !(error instanceof Error && error.name === 'SQLiteError')) throw error;
-            warn(agent);
+            if (ioError(error)) {
+              warn('unreadable-file', root, journal && error.path === journal ? journal : file, agent, error.code);
+            } else if (error instanceof Error && error.name === 'SQLiteError') {
+              const code = 'code' in error ? error.code : undefined;
+              warn(code === 'SQLITE_BUSY' || code === 'SQLITE_LOCKED' ? 'database-busy' : 'database-read', root, file, agent);
+            } else if (error instanceof SyntaxError) {
+              if (source.format === 'crush-registry' && !explicit) warn('invalid-registry', root, file, agent);
+              else if (source.format === 'indexeddb') warn('invalid-manifest', root, file, agent);
+              else if (source.usageOnly) warn('invalid-usage', root, file, agent);
+              else if (sqlite) warn('database-read', root, file, agent);
+              else if (/\.(?:zst|zstd|gz)$/i.test(file)) warn('invalid-compression', root, file, agent);
+              else warn('invalid-transcript', root, file, agent);
+            } else throw error;
           }
         }
       }
@@ -284,6 +309,8 @@ export async function scan(options: ScanOptions, signal?: AbortSignal): Promise<
   } finally {
     db.close(true);
   }
-  await inventory(options.roots, snapshot, signal);
+  await inventory(options.roots, snapshot, warn, signal);
+  snapshot.diagnostics = [...groups.values()].sort((a, b) =>
+    b.count - a.count || (a.agent ?? '').localeCompare(b.agent ?? '') || a.code.localeCompare(b.code));
   return snapshot;
 }
