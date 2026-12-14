@@ -2,6 +2,9 @@ name: Native builds
 
 on:
   push:
+    # The release app triggers PR checks and an explicit tag dispatch instead.
+    branches-ignore: [automation/release]
+    tags-ignore: ['v*']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -119,6 +122,7 @@ jobs:
     if: github.repository == 'salmanfaris06/sikill' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: native
     runs-on: ubuntu-24.04
+    environment: release-bot
     timeout-minutes: 15
     permissions:
       contents: write
@@ -141,6 +145,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
+          RELEASE_BOT_ID: ${{ vars.RELEASE_BOT_ID }}
         run: node scripts/release.ts verify "$BEFORE"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: steps.plan.outputs.version
@@ -152,6 +157,19 @@ jobs:
         if: steps.plan.outputs.version
         working-directory: assets
         run: bash ../scripts/release-assets.sh
+      - id: tagger
+        if: steps.plan.outputs.version
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Create the protected release tag
+        if: steps.plan.outputs.version
+        env:
+          GH_TOKEN: ${{ steps.tagger.outputs.token }}
+          TAG: v${{ steps.plan.outputs.version }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
       - name: Publish and verify the eight downloads before starting npm
         if: steps.plan.outputs.version
         working-directory: assets
@@ -173,7 +191,6 @@ jobs:
           } >> ../release-notes.md
           mapfile -t files < <(awk '{print $2}' SHA256SUMS)
           test "${#files[@]}" -eq 8
-          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
           gh release create "$TAG" --verify-tag --latest --title "Sikill $TAG" --notes-file ../release-notes.md "${files[@]}"
           gh release download "$TAG" --dir verified
           (cd verified && sha256sum -c ../SHA256SUMS)
@@ -192,26 +209,31 @@ jobs:
       checks: read
       contents: read
       deployments: read
+      pull-requests: read
     steps:
       - name: Require protected npm deployment and same-revision artifacts
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.source_run }}
+          RELEASE_BOT_ID: ${{ vars.RELEASE_BOT_ID }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           env_url="repos/$GITHUB_REPOSITORY/environments/npm"
-          gh api "$env_url" | jq -e '.deployment_branch_policy.custom_branch_policies and
-            any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length > 0))'
+          gh api "$env_url" | jq -e '.deployment_branch_policy.custom_branch_policies'
           gh api "$env_url/deployment-branch-policies" | jq -e '
             .total_count == 1 and .branch_policies[0].type == "tag" and .branch_policies[0].name == "v*"'
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" | jq -e \
+            --argjson bot "$RELEASE_BOT_ID" --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+            any(.[]; .merged_at and .merge_commit_sha == $sha and .user.type == "Bot" and .user.id == $bot and
+              .base.ref == "main" and .head.ref == "automation/release" and .head.repo.full_name == $repo)'
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" | jq -e '
+            (.draft or .prerelease | not) and (.assets | length == 8)'
           if [[ -n "$SOURCE_RUN" ]]; then
             [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg sha "$GITHUB_SHA" '
               .event == "push" and .head_branch == "main" and .head_sha == $sha and .path == ".github/workflows/native.yml"'
             gh run watch "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --exit-status
-            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" | jq -e '
-              (.draft or .prerelease | not) and (.assets | length == 8)'
           fi
 
   publish:
@@ -221,6 +243,7 @@ jobs:
       (needs.native.result == 'success' || (inputs.source_run && needs.native.result == 'skipped'))
     runs-on: ubuntu-24.04
     environment: npm
+    timeout-minutes: 25
     permissions:
       actions: read
       contents: read
@@ -233,6 +256,11 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/verify-npm.ts
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: npm-*
@@ -267,3 +295,5 @@ jobs:
           for file in "${packages[@]}" sikill.tgz; do
             npm publish "./$file" --access public --provenance --ignore-scripts
           done
+      - name: Compare public npm downloads with the eight build artifacts
+        run: node scripts/verify-npm.ts "${GITHUB_REF_NAME#v}" native-*.tgz sikill.tgz

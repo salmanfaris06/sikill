@@ -9,8 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: npm-publish
@@ -25,10 +24,19 @@ jobs:
         github.event.workflow_run.event != 'pull_request' &&
         github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
+    environment: release-bot
     timeout-minutes: 5
     steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          token: ${{ steps.app.outputs.token }}
           ref: main
           fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -37,35 +45,51 @@ jobs:
           package-manager-cache: false
       - id: plan
         run: node scripts/release.ts prepare
-      - name: Keep one release proposal based on current main
+      - name: Refresh and auto-merge only the release app's proposal
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          RELEASE_BOT_ID: ${{ vars.RELEASE_BOT_ID }}
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
           set -euo pipefail
           branch=automation/release
-          pr=$(gh pr list --base main --head "$branch" --state open --json number,isCrossRepository --jq '.[] | select(.isCrossRepository == false) | .number')
+          api="repos/$GITHUB_REPOSITORY"
+          bot="$APP_SLUG[bot]"
+          [[ "$RELEASE_BOT_ID" =~ ^[1-9][0-9]*$ ]]
+          test "$(gh api "users/$APP_SLUG%5Bbot%5D" --jq .id)" = "$RELEASE_BOT_ID"
+          pr=$(gh api "$api/pulls?base=main&head=$GITHUB_REPOSITORY_OWNER:$branch&state=open" \
+            | jq -er --argjson bot "$RELEASE_BOT_ID" '
+              if length == 0 then ""
+              elif length == 1 and .[0].user.id == $bot then .[0].number
+              else error("Unexpected release PR owner") end')
           if [[ -z "$VERSION" ]]; then
-            if [[ -n "$pr" ]]; then gh pr close "$pr" --comment 'No pending application changes.'; fi
+            if [[ -n "$pr" ]]; then gh api -X PATCH "$api/pulls/$pr" -f state=closed --silent; fi
             exit 0
           fi
+
+          gh api "$api/rules/branches/main" | jq -e '
+            any(.[]; .type == "required_status_checks" and .parameters.strict_required_status_checks_policy and
+              (["linux-x64-gnu","linux-arm64-gnu","linux-x64-musl","linux-arm64-musl","macos-x64","macos-arm64","windows-x64"]
+               - [.parameters.required_status_checks[] | select(.integration_id == 15368) | .context] | length == 0))'
           title="chore(release): Sikill v$VERSION"
+          base=$(git rev-parse HEAD)
           old=$(git rev-parse --verify --quiet "refs/remotes/origin/$branch" || true)
-          if [[ -n "$old" ]]; then
-            test "$(git show -s --format=%ae "$old")" = '41898282+github-actions[bot]@users.noreply.github.com'
-            if [[ -n "$pr" && $(git rev-parse "$old^") == "$(git rev-parse HEAD)" ]] && git diff --quiet "$old" -- package.json README.md CHANGELOG.md; then
-              exit 0
-            fi
-          fi
-          git switch -c "$branch"
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- package.json README.md CHANGELOG.md
-          git commit -m "$title"
-          git push --force-with-lease="refs/heads/$branch:$old" origin "HEAD:refs/heads/$branch"
-          body="Review the changelog, migration notes and version. Approve the workflow runs and wait for all seven native checks. Merging authorizes v$VERSION on GitHub and starts the protected npm deployment. Do not edit this generated branch."
-          if [[ -n "$pr" ]]; then
-            gh pr edit "$pr" --title "$title" --body "$body"
+          if [[ -n "$old" && -n "$pr" && $(git show -s --format=%P "$old") == "$base" ]] &&
+             git diff --quiet --cached "$old"; then
+            head=$old
           else
-            gh pr create --base main --head "$branch" --title "$title" --body "$body"
+            git -c user.name="$bot" -c user.email="$RELEASE_BOT_ID+$bot@users.noreply.github.com" commit -m "$title"
+            head=$(git rev-parse HEAD)
+            git push --force-with-lease="refs/heads/$branch:$old" origin "HEAD:refs/heads/$branch"
           fi
+
+          body="GitHub merges this generated PR after the seven required checks. The merge publishes v$VERSION to GitHub and npm. Make corrections through a separate PR to main."
+          if [[ -n "$pr" ]]; then
+            gh api -X PATCH "$api/pulls/$pr" -f title="$title" -f body="$body" --silent
+          else
+            pr=$(gh api -X POST "$api/pulls" -f base=main -f head="$branch" -f title="$title" -f body="$body" --jq .number)
+          fi
+          gh api "$api/pulls/$pr" | node scripts/release.ts authorize "$base" "$head"
+          gh pr merge "$pr" --auto --merge --match-head-commit "$head"
