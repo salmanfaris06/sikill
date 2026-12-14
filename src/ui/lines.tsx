@@ -1,20 +1,23 @@
 import { fg, StyledText } from '@opentui/core';
 import { memo } from 'react';
-import { clip, type Line, type Tone } from '../view';
-import { colors, fade } from './theme';
+import { clip, type Line, type Segment } from '../view';
+import { revealPalette } from './reveal';
+import { colors } from './theme';
 
-function paint(value: string, tone: Tone, frame: number) {
-  const color = tone === 'read' || tone === 'command' || tone === 'other' ? fade[frame][tone] : colors[tone];
-  return fg(color)(value);
+function paint(value: string, { tone = 'normal', barLevel }: Segment, frame?: number) {
+  if (frame !== undefined && barLevel !== undefined && (tone === 'read' || tone === 'command' || tone === 'other')) {
+    return fg(revealPalette(frame, barLevel)[tone])(value);
+  }
+  return fg(colors[tone])(value);
 }
 
 // Batch the chart and scrollable documents instead of mounting one node per terminal cell.
-export function styledLines(lines: Line[], width: number, frame = 3) {
+export function styledLines(lines: Line[], width: number, frame?: number) {
   const chunks = [];
   for (const [index, line] of lines.entries()) {
     if (index) chunks.push(fg(colors.normal)('\n'));
     if (!line.spans) {
-      chunks.push(paint(clip(line.text, width), line.tone ?? 'normal', frame));
+      chunks.push(paint(clip(line.text, width), line));
       continue;
     }
     let left = width;
@@ -22,7 +25,7 @@ export function styledLines(lines: Line[], width: number, frame = 3) {
       if (!left) break;
       const value = clip(span.text, left);
       left -= Bun.stringWidth(value);
-      chunks.push(paint(value, span.tone ?? 'normal', frame));
+      chunks.push(paint(value, span, frame));
     }
   }
   return new StyledText(chunks);

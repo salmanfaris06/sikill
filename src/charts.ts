@@ -114,6 +114,7 @@ export function overviewChart(a: Activity, available: number, height: number, sp
         { text: tick.padStart(margin - 2), tone: 'muted' },
         { text: ' │', tone: 'rule' },
       ];
+      const barLevel = (y - 1) / Math.max(1, rows - 1);
       let cursor = 0;
       for (let i = 0; i < bars.length; i++) {
         const bar = bars[i];
@@ -121,9 +122,9 @@ export function overviewChart(a: Activity, available: number, height: number, sp
         const x = Math.floor((i + 0.5) * slot - size / 2);
         if (x > cursor) spans.push({ text: (middle ? '┄' : ' ').repeat(x - cursor), tone: 'rule' });
         if (!bar.loads) spans.push({ text: '·'.repeat(size), tone: 'rule' });
-        else if (y <= bar.read) spans.push({ text: '█'.repeat(size), tone: 'read' });
-        else if (y <= bar.command) spans.push({ text: '▓'.repeat(size), tone: 'command' });
-        else spans.push({ text: '░'.repeat(size), tone: 'other' });
+        else if (y <= bar.read) spans.push({ text: '█'.repeat(size), tone: 'read', barLevel });
+        else if (y <= bar.command) spans.push({ text: '▓'.repeat(size), tone: 'command', barLevel });
+        else spans.push({ text: '░'.repeat(size), tone: 'other', barLevel });
         cursor = x + size;
       }
       if (middle && cursor < plot) spans.push({ text: '┄'.repeat(plot - cursor), tone: 'rule' });

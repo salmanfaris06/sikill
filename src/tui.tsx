@@ -85,6 +85,8 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
   let document: LineDocument = [];
   let documentWidth = 0;
   let motion = options.motion ?? true;
+  let chartPending = false;
+  let chartStart: number | undefined;
   let targetScope = '';
   let requestedDays: Days = days;
   let requestedProject: string | null = null;
@@ -111,7 +113,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     return renderer.terminalWidth < 36 || renderer.terminalHeight < 11;
   }
 
-  function draw(animateChart = false) {
+  function draw() {
     if (renderer.isDestroyed) return;
     const width = renderer.terminalWidth - 2;
     const height = renderer.terminalHeight;
@@ -300,9 +302,14 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
         if (report.activity.total && width >= 40 && room >= minChartHeight + Math.min(count, 5)) {
           chartHeight = Math.min(13, Math.floor(height * 0.36), Math.max(minChartHeight, room - count));
           available -= chartHeight + chartChrome;
+          // A report can arrive in another tab or before the terminal has room for a chart.
+          if (chartPending) {
+            chartStart = renderer.clock.now();
+            chartPending = false;
+          }
         }
         summary = <Overview activity={report.activity} summary={summaryLines} width={width}
-          chartHeight={chartHeight} animate={animateChart} roomy={roomy} wide={wideOverview} />;
+          chartHeight={chartHeight} chartStart={chartStart} roomy={roomy} wide={wideOverview} />;
       }
       page = Math.max(1, available);
       limit = Math.max(0, count - 1);
@@ -392,7 +399,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
           else fileIndex = index;
         }
       }
-      return draw(motion && mode === 'list' && view === 'Overview' && !query && chartChanged(previous, report));
+      if (motion && chartChanged(previous, report)) chartPending = true;
     }
     draw();
   }
@@ -405,7 +412,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     if (next === 'list') document = [];
   }
 
-  renderer.on('resize', () => draw());
+  renderer.on('resize', draw);
   renderer.keyInput.on('keypress', key => {
     const { name } = key;
     if (tooSmall() && name !== (searching ? 'escape' : 'q')) return;
@@ -423,6 +430,8 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     if (name === 'q') return renderer.destroy();
     if (name === 'm') {
       motion = !motion;
+      chartPending = false;
+      chartStart = undefined;
       if (mode === 'help') documentWidth = 0;
       return draw();
     }

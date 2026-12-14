@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import '../src/libc';
-import { createTestRenderer } from '@opentui/core/testing';
+import { createTestRenderer, ManualClock } from '@opentui/core/testing';
 import { runTui } from '../src/tui';
 import { buildReport } from '../src/report';
 import { scanIssues } from '../src/diagnostics';
@@ -702,6 +702,115 @@ test('reopening and cancelling search restores the applied text and gives naviga
   expect(await ui.frame('ESCAPE', '3', 'f')).toContain('Needs review: on');
 });
 
+test('the first visible chart keeps its reveal deadline across resizes and finishes at static colors', async () => {
+  const clock = new ManualClock();
+  await using ui = await createTestRenderer({ width: 36, height: 11, clock });
+  const closed = runTui(getReport, { renderer: ui.renderer });
+  await Promise.resolve();
+  await ui.renderOnce();
+  expect(ui.captureCharFrame()).toContain('audit');
+  expect(ui.captureCharFrame()).not.toContain('Daily loads');
+  clock.advance(800);
+  ui.resize(80, 24);
+
+  async function chart(ms = 0) {
+    clock.advance(ms);
+    await ui.renderOnce();
+    const rows = ui.captureSpans().lines.map(line => line.spans);
+    const bars = rows.filter(row => row.some(s => s.text.includes('│')) && row.some(s => /[█▓]/.test(s.text)));
+    return {
+      top: bars[0].find(s => s.text.includes('▓'))!.fg,
+      bottom: bars.at(-1)!.find(s => s.text.includes('█'))!.fg,
+      legend: rows.flat().find(s => s.text.includes('Reads'))!.fg,
+    };
+  }
+
+  const start = await chart();
+  const text = ui.captureCharFrame();
+  const middle = await chart(128);
+  expect(ui.captureCharFrame()).toBe(text);
+  expect(middle.bottom).not.toEqual(start.bottom);
+  expect(middle.top).toEqual(start.top);
+  expect(middle.legend).toEqual(start.legend);
+
+  ui.resize(100, 28);
+  expect(await chart()).toEqual(middle);
+  const beforeEnd = await chart(127);
+  const lastFrame = await chart(1);
+  expect(lastFrame.top).not.toEqual(beforeEnd.top);
+  expect(lastFrame.bottom).toEqual(middle.bottom);
+  expect(lastFrame.legend).toEqual(start.legend);
+  ui.mockInput.pressKey('m');
+  expect(await chart()).toEqual(lastFrame);
+  ui.mockInput.pressKey('q');
+  await closed;
+});
+
+test('a refresh in another tab reveals changed bars once and motion off cancels the transition', async () => {
+  const clock = new ManualClock();
+  await using ui = await createTestRenderer({ width: 80, height: 24, clock });
+  let sample = data;
+  const closed = runTui(async (days, project) => buildReport(sample, days, project, at), { renderer: ui.renderer });
+  async function topColor() {
+    await ui.renderOnce();
+    return ui.captureSpans().lines.flatMap(line => line.spans).find(s => s.text.includes('▓'))!.fg;
+  }
+  await Promise.resolve();
+  const initial = await topColor();
+  clock.advance(256);
+  const final = await topColor();
+  expect(initial).not.toEqual(final);
+  ui.mockInput.pressKey('2');
+  sample = { ...data, sessions: [...data.sessions, { ...data.sessions[0], id: 'second' }] };
+  ui.mockInput.pressKey('r');
+  await ui.renderOnce();
+  clock.advance(500);
+  ui.mockInput.pressKey('1');
+  expect(await topColor()).toEqual(initial);
+  expect(ui.captureCharFrame()).toContain('6 loads');
+  ui.mockInput.pressKey('m');
+  expect(await topColor()).toEqual(final);
+  ui.mockInput.pressKey('m');
+  ui.mockInput.pressKey('r');
+  await ui.renderOnce();
+  expect(await topColor()).toEqual(final);
+  ui.mockInput.pressKey('q');
+  await closed;
+});
+
+test('the logo brightens from left to right while the scan indicator has a fading trail', async () => {
+  const clock = new ManualClock();
+  await using ui = await createTestRenderer({ width: 80, height: 24, clock });
+  const gate = Promise.withResolvers<void>();
+  const closed = runTui(async (...args) => {
+    await gate.promise;
+    return getReport(...args);
+  }, { renderer: ui.renderer });
+  async function logo(ms: number) {
+    clock.advance(ms);
+    await ui.renderOnce();
+    const letters = ui.captureSpans().lines.flatMap(row => row.spans).filter(s => /[▀▄]/.test(s.text));
+    return { left: letters[0].fg, right: letters.at(-1)!.fg };
+  }
+  try {
+    const start = await logo(0);
+    const middle = await logo(400);
+    const trail = ui.captureSpans().lines.flatMap(row => row.spans).filter(s => s.text.includes('█'));
+    expect(trail.at(-1)!.fg).not.toEqual(trail[0].fg);
+    expect(middle.left).not.toEqual(start.left);
+    expect(middle.right).toEqual(start.right);
+    const end = await logo(400);
+    expect(end.right).not.toEqual(start.right);
+    expect(end.left).toEqual(middle.left);
+    ui.mockInput.pressKey('m');
+    expect(await logo(0)).toEqual(end);
+  } finally {
+    gate.resolve();
+    ui.mockInput.pressKey('q');
+    await closed;
+  }
+});
+
 test('pending scans keep scope and controls visible when motion changes or the terminal shrinks', async () => {
   const gate = Promise.withResolvers<void>();
   await using ui = await terminal(async (...args) => {
@@ -714,7 +823,11 @@ test('pending scans keep scope and controls visible when motion changes or the t
     expect(paused).toContain('30 days · All projects');
     expect(paused).toContain('q quit');
     expect(paused).not.toMatch(/[█▁]{20}/);
-    expect(await ui.frame('m')).toMatch(/[█▁]{20}/);
+    const moving = await ui.frame('m');
+    expect(moving).toMatch(/[█▁]{20}/);
+    const logo = (screen: string) => screen.split('\n').filter(line => /[▀▄]/.test(line));
+    expect(logo(paused)).not.toEqual([]);
+    expect(logo(moving)).toEqual(logo(paused));
     ui.resize(35, 10);
     expect(await ui.frame()).toContain('Resize to 36×11');
     ui.resize(80, 24);
