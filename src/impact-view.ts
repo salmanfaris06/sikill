@@ -165,13 +165,13 @@ function evidenceGap(data: SkillImpact, sources: Installation[], width: number, 
   add(`Companion skills: ${skillList(companions)}`);
 }
 
-export function impactDetails(row: Row, width: number): Line[] {
+export function* impactDetails(row: Row, width: number): Generator<Line> {
   const doc = detailWriter(width);
-  const { lines, add, section, stat, summary } = doc;
+  const { flush, add, section, stat, summary } = doc;
   const data = row.impact;
   if (!data) {
     add('Impact data unavailable.', 'muted');
-    return lines;
+    return yield* flush();
   }
   const lead = row.sources[0];
   if (data.recommendation === 'review' || data.recommendation === 'improve') {
@@ -189,13 +189,17 @@ export function impactDetails(row: Row, width: number): Line[] {
     const action = item.recommendation!;
     const count = `${item.evidence?.observed ?? 0}/${item.evidence?.tasks ?? 0}`;
     stat(source(item), `${count} · ${width < 56 ? shortActions[action] : actions[action]}`, actionTones[action]);
+    yield* flush();
   }
   if (row.sources.length > 1) add('Tasks can overlap. Each recommendation uses one source.', 'muted');
   section('All sources');
   summary(`Main sessions: ${row.sessions}`, `Loads: ${row.loads}`);
+  yield* flush();
   outcomes(data, doc);
   stat('Eligible for comparison', String(data.eligible));
+  yield* flush();
   metrics(data, doc);
+  yield* flush();
   section('Exact and similar matches');
   add('Agent, project, model and task type match. Difference = rate with skill minus rate without skill. This does not prove causation.', 'muted');
   add(`Exact: companion installations match. Review requires ≥${minimumMeasured} measured tasks per group and a difference of ≥20 percentage points.`, 'muted');
@@ -204,7 +208,10 @@ export function impactDetails(row: Row, width: number): Line[] {
   for (const item of row.sources) {
     if (!item.comparisons.length) continue;
     add(`Source: ${source(item)}`, 'highlight');
-    for (const c of item.comparisons) comparison(c, add);
+    for (const c of item.comparisons) {
+      comparison(c, add);
+      yield* flush();
+    }
   }
   section('Exploratory', 'Companions may differ');
   add('Other skills may affect the outcome. These comparisons do not affect the recommendation.', 'muted');
@@ -212,7 +219,10 @@ export function impactDetails(row: Row, width: number): Line[] {
   for (const item of row.sources) {
     if (!item.exploratory.length) continue;
     add(`Source: ${source(item)}`, 'highlight');
-    for (const c of item.exploratory) comparison(c, add);
+    for (const c of item.exploratory) {
+      comparison(c, add);
+      yield* flush();
+    }
   }
-  return lines;
+  yield* flush();
 }

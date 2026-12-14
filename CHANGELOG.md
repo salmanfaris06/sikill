@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The terminal dashboard reuses search results as you type and opens long details one page at a time. Press `End` to see the last page and exact line count. No rescan or cache migration is required.
+
 ## [0.3.7](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.7) · 2026-12-14
 
 - This distribution patch exercises automatic publication to GitHub and npm. The release workflow checks the SHA-512 of each public npm download against its build artifact.

@@ -19,7 +19,7 @@ const row: Row = {
 };
 
 test('groups without measured outcomes show no difference or review flag', () => {
-  const text = details(row, false, 100).map(line => line.text).join('\n');
+  const text = [...details(row, false, 100)].map(line => line.text).join('\n');
   expect(text).toMatch(/Unknown\s+2\s+3/);
   expect(text).toContain('1/1 adverse/measured · 2 unknown');
   expect(text).toContain('0/0 adverse/measured · 3 unknown');
@@ -42,7 +42,7 @@ test('rankings leave room for the skill name and reserve source IDs for details'
     expect(Bun.stringWidth(text)).toBe(width);
     expect(text).not.toMatch(/\.agents|\[\d+\]/);
     expect(text).toMatch(width < 46 ? /\s2$/ : width < 88 ? /\s2\s+3$/ : /\s2\s+3\s+1$/);
-    const lines = details(entry, false, width);
+    const lines = [...details(entry, false, width)];
     expect(lines.some(l => l.text.includes('.agents#1234567890'))).toBe(true);
     expect(lines.every(l => Bun.stringWidth(l.text) <= width)).toBe(true);
   }
@@ -50,7 +50,9 @@ test('rankings leave room for the skill name and reserve source IDs for details'
 
 test('trends preserve empty days and period boundaries without summing sessions across days', () => {
   const period = [{ date: '2026-04-09' }, { date: '2026-04-13' }];
-  const days = trend(row, 34, period).map(line => line.text.trim().split(/\s+/).slice(0, 2));
+  const calendar = trend(row, 34, period);
+  expect(calendar.length).toBe(5);
+  const days = calendar.slice(0, 5).map(line => line.text.trim().split(/\s+/).slice(0, 2));
   expect(days).toEqual([['2026-04-13', '0'], ['2026-04-12', '1'], ['2026-04-11', '0'], ['2026-04-10', '2'], ['2026-04-09', '0']]);
   expect(tableLine(76, 'Main', { ...row, name: 'emil-design-system-review' }, 1).text).toContain('emil-design-system-review');
   expect(tableLine(32, 'Main', row, 1).text.trimEnd().endsWith('2')).toBe(true);
@@ -65,14 +67,14 @@ test('similar matches explain routine differences and pairs show sources and cou
       ],
     }],
   };
-  const text = details(entry, false, 100).map(l => l.text).join('\n');
+  const text = [...details(entry, false, 100)].map(l => l.text).join('\n');
   expect(text).toContain('Routine skills also differ. This comparison cannot trigger a review.');
   expect(text).toContain('Comparison skills: a (global)');
   expect(text).toContain('Companion skills: a (global) + b (local#abc123)');
   const combo = { skills: skills.map(s => ({ name: s.name, sources: [s.source] })), refs: ['s1'], tasks: 3, hasRoutine: false };
   expect(patternLine(40, 'Pairs', combo, 1).text).toMatch(/a \+ b\s+3\s+1$/);
   expect(patternLine(76, 'Pairs', combo, 1).text).toMatch(/—\s+—\s+3\s+1$/);
-  expect(details(combo, false, 60).map(l => l.text)).toContain('b · local#abc123');
+  expect([...details(combo, false, 60)].map(l => l.text)).toContain('b · local#abc123');
   expect(skills[1].source).toBe('lokal#abc123');
 });
 

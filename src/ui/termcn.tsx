@@ -59,6 +59,22 @@ function weekTrend(row: Row, days: ActivityDay[], spaced: boolean) {
   return text;
 }
 
+const TableRow = memo(function TableRow({ item, index, active, view, names, width, columns, installs, showTrend, days }: {
+  item: Item; index: number; active: boolean; view: View; names: DisplayNames; width: number;
+  columns: number; installs: string; showTrend: boolean; days: ActivityDay[];
+}) {
+  const color = active ? colors.selected : 'review' in item && item.review ? colors.warning : colors.normal;
+  const row = rowText(columns, view, names, item, index + 1, width - 2);
+  const text = view === 'Overview' || (active && (view === 'Main' || view === 'Subagents')) ? row.text : row.spans?.map((span, i) =>
+    <span key={i} fg={span.tone ? colors[span.tone] : color}>{span.text}</span>) ?? row.text;
+  return <box height={1} flexDirection="row" backgroundColor={active ? surfaces.selection : surfaces.background}>
+    <text fg={active ? colors.active : colors.accent} bg={active ? colors.accent : surfaces.background}>{active ? '›' : ' '}</text>
+    <text width={columns + 1} fg={color} wrapMode="none">{' '}{active ? <b>{text}</b> : text}</text>
+    {installs && 'sources' in item && <text fg={colors.highlight}>{String(item.sources.length).padStart(installs.length)}</text>}
+    {showTrend && 'daily' in item && <text fg={active ? colors.accent : colors.highlight}>{`  ${weekTrend(item, days, width >= 105)}`}</text>}
+  </box>;
+});
+
 // Render only the visible page. The report's column formatters measure terminal cells, not UTF-16 units.
 export const Table = memo(function Table({ data, view, names, width, start, page, activeRow, days }: {
   data: Item[]; view: View; names: DisplayNames; width: number; start: number; page: number; activeRow: number;
@@ -72,18 +88,8 @@ export const Table = memo(function Table({ data, view, names, width, start, page
   const columns = width - 2 - trendLabel.length - installs.length;
   const visible = [];
   for (let i = start; i < Math.min(data.length, start + page); i++) {
-    const item = data[i];
-    const active = i === activeRow;
-    const color = active ? colors.selected : 'review' in item && item.review ? colors.warning : colors.normal;
-    const row = rowText(columns, view, names, item, i + 1, width - 2);
-    const text = view === 'Overview' || (active && skills) ? row.text : row.spans?.map((span, index) =>
-      <span key={index} fg={span.tone ? colors[span.tone] : color}>{span.text}</span>) ?? row.text;
-    visible.push(<box key={i} height={1} flexDirection="row" backgroundColor={active ? surfaces.selection : surfaces.background}>
-      <text fg={active ? colors.active : colors.accent} bg={active ? colors.accent : surfaces.background}>{active ? '›' : ' '}</text>
-      <text width={columns + 1} fg={color} wrapMode="none">{' '}{active ? <b>{text}</b> : text}</text>
-      {installs && 'sources' in item && <text fg={colors.highlight}>{String(item.sources.length).padStart(installs.length)}</text>}
-      {showTrend && 'daily' in item && <text fg={active ? colors.accent : colors.highlight}>{`  ${weekTrend(item, days, spaced)}`}</text>}
-    </box>);
+    visible.push(<TableRow key={i} item={data[i]} index={i} active={i === activeRow} view={view} names={names}
+      width={width} columns={columns} installs={installs} showTrend={showTrend} days={days} />);
   }
   const header = rowText(columns, view, names, undefined, 0, width - 2);
   return <box flexDirection="column">

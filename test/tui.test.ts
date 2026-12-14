@@ -61,6 +61,52 @@ test('navigate the overview, local hours, sessions, projects, trends and help', 
   expect(await ui.frame('p', 'END', 'RETURN')).toContain('7 days · proyek-a');
 });
 
+test('long details resolve the total at End and calendar pages keep their exact range', async () => {
+  const sample = {
+    ...data, sessions: Array.from({ length: 230 }, (_, i) => ({ ...data.sessions[0], id: `ref-${i}` })),
+  };
+  await using ui = await terminal(async (days, project) => buildReport(sample, days, project, at));
+  await ui.waitForFrame(text => text.includes('audit'));
+  for (const [width, height, page] of [[80, 24, 18], [36, 11, 7]]) {
+    ui.resize(width, height);
+    const first = await ui.frame('2', 'RETURN');
+    expect(first).toContain(`1–${page}/…`);
+    expect(first).not.toContain('ref-229');
+    expect(await ui.frame('\x1b[6~')).toContain(`${page + 1}–${2 * page}/…`);
+    expect(await ui.frame('\x1b[5~')).toBe(first);
+    const last = await ui.frame('END');
+    expect(last).toContain('ref-229');
+    expect(last).toMatch(/\d+–(\d+)\/\1\s/);
+    const home = await ui.frame('HOME');
+    expect(home).toContain('Main sessions: 230');
+    expect(home).not.toContain('/…');
+    expect(await ui.frame('t')).toContain(`1–${page}/30`);
+    expect(await ui.frame('END')).toContain(`${31 - page}–30/30`);
+    expect(await ui.frame('HOME')).toContain('2026-05-15');
+    expect(await ui.frame('ESCAPE')).toMatch(/›.*audit\s/);
+  }
+});
+
+test('editing a session search restores excluded rows and refresh replaces the index', async () => {
+  let suffix = 'AA';
+  await using ui = await terminal(async (days, project) => buildReport({
+    ...data, sessions: ['alpha', 'beta'].map(id => ({
+      ...data.sessions[0], id, project: `demo#${id === 'alpha' ? '111111' : '222222'}${suffix}`,
+    })),
+  }, days, project, at));
+  await ui.waitForFrame(text => text.includes('audit'));
+  await ui.frame('4', 'TAB', 'TAB', '/');
+  await ui.mockInput.typeText('11aa');
+  expect(await ui.frame()).toContain('1/1');
+  expect(await ui.frame('x')).toContain('No matches');
+  expect(await ui.frame('BACKSPACE', 'RETURN', 'RETURN')).toContain('Session ID: alpha');
+  suffix = 'BB';
+  expect(await ui.frame('ESCAPE', 'r')).toContain('No matches');
+  await ui.frame('ESCAPE', '/');
+  await ui.mockInput.typeText('22bb');
+  expect(await ui.frame('RETURN', 'RETURN')).toContain('Session ID: beta');
+});
+
 test('Daily keeps empty hours and days aligned with local time across a resize', async () => {
   await using ui = await terminal();
   await ui.waitForFrame(text => text.includes('audit'));
@@ -561,6 +607,11 @@ test('local inspection follows the selected file, never a replacement at the sam
   await ui.waitForFrame(text => text.includes('audit'));
   ui.resize(80, 24);
   expect(await ui.frame('w', 'RETURN', 'END')).toMatch(/› .*二\.jsonl/);
+  ui.resize(35, 10);
+  expect(await ui.frame('ARROW_UP', 'RETURN', 'o', 'c')).toContain('Resize to 36×11');
+  expect(actions).toEqual([]);
+  ui.resize(80, 24);
+  expect(await ui.frame()).toMatch(/› .*二\.jsonl/);
   expect(await ui.frame('o')).toContain('Action received');
   ui.resize(36, 11);
   const detail = await ui.frame('RETURN');

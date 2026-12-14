@@ -123,24 +123,56 @@ export function tableLine(width: number, view: 'Main' | 'Subagents' | 'Unobserve
   return line([index, { text: cell(row?.name ?? 'Skill', size) + counts }]);
 }
 
-export function trend(row: Row, width: number, period: { date: string }[]): Line[] {
-  const observed = Object.keys(row.daily).sort();
-  const first = observed[0], last = observed.at(-1);
-  if (!last) return [];
-  const start = period[0]?.date < first ? period[0].date : first;
-  const end = (period.at(-1)?.date ?? '') > last ? period.at(-1)!.date : last;
-  const peak = Object.values(row.daily).reduce((max, n) => Math.max(max, n), 1);
-  const scale = Math.min(52, width - 21) / peak;
+// Arrays, calendar ranges and progressively wrapped details share the same viewport.
+export type LineDocument = {
+  length: number;
+  slice(start: number, end: number): Line[];
+  ensure?(end: number): void;
+};
+
+export function detailDocument(source: Iterator<Line>): LineDocument {
   const lines: Line[] = [];
-  // ISO dates here are calendar labels, not instants. Step without local DST shifts.
-  const from = Date.parse(start);
-  for (let ms = Date.parse(end); ms >= from; ms -= 86_400_000) {
-    const date = new Date(ms).toISOString().slice(0, 10);
-    const count = row.daily[date] ?? 0;
-    const bar = '█'.repeat(count ? Math.max(1, Math.round(count * scale)) : 0);
-    lines.push({ text: `${date}  ${String(count).padStart(6)}  ${bar}`, tone: count ? 'read' : 'muted' });
+  return {
+    length: Infinity,
+    ensure(end) {
+      // One line of lookahead distinguishes a full last page from a partial document.
+      while (lines.length <= end && this.length === Infinity) {
+        const next = source.next();
+        if (next.done) this.length = lines.length;
+        else lines.push(next.value);
+      }
+    },
+    slice: (start, end) => lines.slice(start, end),
+  };
+}
+
+export function trend(row: Row, width: number, period: { date: string }[]): LineDocument {
+  let first = period[0]?.date, last = period.at(-1)?.date;
+  let peak = 0;
+  for (const date in row.daily) {
+    if (!first || date < first) first = date;
+    if (!last || date > last) last = date;
+    peak = Math.max(peak, row.daily[date]);
   }
-  return lines;
+  if (!peak) return [];
+  const scale = Math.min(52, width - 21) / peak;
+  // ISO dates here are calendar labels, not instants. Step without local DST shifts.
+  const day = 86_400_000;
+  const newest = Date.parse(last!);
+  const length = (newest - Date.parse(first)) / day + 1;
+  return {
+    length,
+    slice(start, end) {
+      const lines: Line[] = [];
+      for (let i = start; i < Math.min(end, length); i++) {
+        const date = new Date(newest - i * day).toISOString().slice(0, 10);
+        const count = row.daily[date] ?? 0;
+        const bar = '█'.repeat(count ? Math.max(1, Math.round(count * scale)) : 0);
+        lines.push({ text: `${date}  ${String(count).padStart(6)}  ${bar}`, tone: count ? 'read' : 'muted' });
+      }
+      return lines;
+    },
+  };
 }
 
 function evidence(label: string, group: Evidence): string {
@@ -158,6 +190,7 @@ export function skillList(skills: Skill[]) {
 
 export type DetailWriter = {
   lines: Line[];
+  flush(): Generator<Line>;
   add(text: string, tone?: Tone): void;
   section(title: string, note?: string): void;
   stat(label: string, value: string, tone?: Tone): void;
@@ -166,11 +199,18 @@ export type DetailWriter = {
 
 export function detailWriter(width: number): DetailWriter {
   const lines: Line[] = [];
+  let started = false;
+  function* flush() {
+    if (!lines.length) return;
+    started = true;
+    yield* lines;
+    lines.length = 0;
+  }
   function add(text: string, tone?: Tone) {
     for (const part of wrap(text, width)) lines.push({ text: part, tone });
   }
   function section(title: string, note = '') {
-    if (lines.length && width >= 56) add('');
+    if ((started || lines.length) && width >= 56) add('');
     note = plain(note);
     const gap = width - Bun.stringWidth(title) - Bun.stringWidth(note) - (note ? 2 : 1);
     if (gap < 2) return add(note ? `${title} · ${note}` : title, 'accent');
@@ -194,15 +234,19 @@ export function detailWriter(width: number): DetailWriter {
   function summary(left: string, right: string) {
     aligned(`▌ ${left}`, right, 'accent', 'highlight');
   }
-  return { lines, add, section, stat, summary };
+  return { lines, flush, add, section, stat, summary };
 }
 
-export function details(entry: Entry, subagent: boolean, width: number): Line[] {
-  const { lines, add, section, stat, summary } = detailWriter(width);
+export function* details(entry: Entry, subagent: boolean, width: number): Generator<Line> {
+  const { flush, add, section, stat, summary } = detailWriter(width);
   if ('skills' in entry) {
     summary(`Tasks: ${entry.tasks}`, `Main sessions: ${entry.refs.length}`);
     section('Sources');
-    for (const member of entry.skills) add(`${member.name} · ${member.sources.map(sourceLabel).join(', ')}`);
+    yield* flush();
+    for (const member of entry.skills) {
+      add(`${member.name} · ${member.sources.map(sourceLabel).join(', ')}`);
+      yield* flush();
+    }
     add('Each task counts once across all sources.', 'muted');
     if (entry.contrasts?.length) {
       section('Exact comparisons by source');
@@ -211,26 +255,35 @@ export function details(entry: Entry, subagent: boolean, width: number): Line[] 
         add(`${indicators[c.indicator]} · ${c.project} · ${kinds[c.kind] ?? c.kind} · ${c.model} · ${c.agent ?? 'omp'}`, 'accent');
         add(`Companion skills: ${skillList(c.companions)}`);
         add(`Adverse outcomes: ${c.withSkill.bad}/${c.withSkill.known} with ${c.omitted.name} (${source(c.omitted)}), ${c.baseline.bad}/${c.baseline.known} without it. Difference: ${points.format(c.delta)} percentage points.`);
+        yield* flush();
       }
     }
     section('Session references', String(entry.refs.length));
-    for (const ref of entry.refs) add(ref, 'muted');
-    return lines;
+    yield* flush();
+    for (const ref of entry.refs) {
+      add(ref, 'muted');
+      yield* flush();
+    }
+    return;
   }
   if (Bun.stringWidth(entry.name) + '◇ Details · '.length > width) add(entry.name, 'accent');
   if (!('daily' in entry)) {
     summary('Unobserved', `${entry.sources.length} installed`);
     add('No loads in main sessions or subagents for this selection.', 'muted');
     section('Installed sources');
-    for (const item of entry.sources) add(source(item));
+    for (const item of entry.sources) {
+      add(source(item));
+      yield* flush();
+    }
     add('The skill may be new or the session history may be incomplete.', 'muted');
-    return lines;
+    return yield* flush();
   }
   const { sessions, shared, loads, via, impact } = entry;
   summary(`${subagent ? 'Subagent' : 'Main'} sessions: ${sessions}`, `Loads: ${loads}`);
   section('Sources', 'Sess.  Loads');
   for (const item of entry.sources) {
     stat(source(item), `${String(item.sessions).padStart(5)}  ${String(item.loads).padStart(5)}`, 'highlight');
+    yield* flush();
   }
   section('Usage');
   stat('Shared sessions', String(shared));
@@ -246,6 +299,7 @@ export function details(entry: Entry, subagent: boolean, width: number): Line[] 
     if (entry.review) add('! Needs review · Open Impact for the exact comparison.', 'warning');
     if (!entry.sources.some(s => s.comparisons.length)) add('No comparable task groups yet.', 'muted');
   }
+  yield* flush();
   for (const item of entry.sources) {
     if (!item.comparisons.length) continue;
     section('Comparisons', source(item));
@@ -254,24 +308,37 @@ export function details(entry: Entry, subagent: boolean, width: number): Line[] 
       add(`#${i + 1} ${c.review ? '! Needs review · ' : ''}${context(c)}`, c.review ? 'warning' : 'accent');
       add(`Companion skills: ${skillList(c.companions)}`);
       add(evidence('With skill', c.withSkill));
-      if (c.match === 'unmatched') continue;
+      if (c.match === 'unmatched') {
+        yield* flush();
+        continue;
+      }
       if (c.match === 'similar') {
         add('Routine skills also differ. This comparison cannot trigger a review.', 'warning');
         add(`Comparison skills: ${skillList(c.controlSkills)}`);
       }
       add(evidence('Without skill', c.baseline));
       add(c.delta === null ? 'Not enough data to compare groups.' : `Difference in adverse outcome rates: ${points.format(c.delta)} percentage points`);
+      yield* flush();
     }
   }
   section('Session references', String(entry.refs.length));
-  for (const ref of entry.refs) add(ref, 'muted');
+  yield* flush();
+  for (const ref of entry.refs) {
+    add(ref, 'muted');
+    yield* flush();
+  }
   for (const item of entry.sources) {
     for (const [i, c] of item.comparisons.entries()) {
       if (!c.withSkill.refs.length && !c.baseline.refs.length) continue;
       add(`${source(item)} · #${i + 1} ${context(c)}`, c.review ? 'warning' : 'accent');
-      for (const ref of c.withSkill.refs) add(`With skill: ${ref}`);
-      for (const ref of c.baseline.refs) add(`Without skill: ${ref}`);
+      for (const ref of c.withSkill.refs) {
+        add(`With skill: ${ref}`);
+        yield* flush();
+      }
+      for (const ref of c.baseline.refs) {
+        add(`Without skill: ${ref}`);
+        yield* flush();
+      }
     }
   }
-  return lines;
 }
