@@ -1,6 +1,6 @@
 {
   "name": "sikill",
-  "version": "0.3.8",
+  "version": "0.4.0",
   "description": "Track local skill usage and compare task outcomes across coding agents from your terminal.",
   "type": "module",
   "license": "MIT",

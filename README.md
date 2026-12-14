@@ -246,14 +246,14 @@ To run `sikill` from any directory, use `npm install -g sikill@latest` or `bun a
 
 ### Native downloads
 
-To run without Node.js or Bun, download the standalone executable for your system. These GitHub downloads are **v0.3.8**, separate from the npm release. Compare the file's SHA-256 with the [release notes](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.8). Linux and macOS archives include license notices. Windows has a [separate license ZIP](https://github.com/salmanfaris06/sikill/releases/download/v0.3.8/sikill-licenses.zip).
+To run without Node.js or Bun, download the standalone executable for your system. These GitHub downloads are **v0.4.0**, separate from the npm release. Compare the file's SHA-256 with the [release notes](https://github.com/salmanfaris06/sikill/releases/tag/v0.4.0). Linux and macOS archives include license notices. Windows has a [separate license ZIP](https://github.com/salmanfaris06/sikill/releases/download/v0.4.0/sikill-licenses.zip).
 
 | System | x64 (Intel or AMD) | ARM64 |
 | --- | --- | --- |
-| Linux with glibc (Ubuntu, Debian, Fedora) | [x64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.8/sikill-linux-x64-gnu.tar.gz) | [ARM64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.8/sikill-linux-arm64-gnu.tar.gz) |
-| Linux with musl (Alpine) | [x64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.8/sikill-linux-x64-musl.tar.gz) | [ARM64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.8/sikill-linux-arm64-musl.tar.gz) |
-| macOS | [Intel .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.8/sikill-macos-x64.tar.gz) | [Apple Silicon .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.3.8/sikill-macos-arm64.tar.gz) |
-| Windows | [sikill.exe](https://github.com/salmanfaris06/sikill/releases/download/v0.3.8/sikill.exe) | Not tested |
+| Linux with glibc (Ubuntu, Debian, Fedora) | [x64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.4.0/sikill-linux-x64-gnu.tar.gz) | [ARM64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.4.0/sikill-linux-arm64-gnu.tar.gz) |
+| Linux with musl (Alpine) | [x64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.4.0/sikill-linux-x64-musl.tar.gz) | [ARM64 .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.4.0/sikill-linux-arm64-musl.tar.gz) |
+| macOS | [Intel .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.4.0/sikill-macos-x64.tar.gz) | [Apple Silicon .tar.gz](https://github.com/salmanfaris06/sikill/releases/download/v0.4.0/sikill-macos-arm64.tar.gz) |
+| Windows | [sikill.exe](https://github.com/salmanfaris06/sikill/releases/download/v0.4.0/sikill.exe) | Not tested |
 
 ### Quick start
 
