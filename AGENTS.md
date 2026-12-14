@@ -30,9 +30,17 @@ Use [isolated synthetic sessions](docs/development.md#isolate-test-data) for rep
 - **Presentation:** Keep shared calculations in the report layer. Use full project and source IDs for filtering and JSON. Shorten labels only for display. Measure terminal cells, not JavaScript string length, when clipping user-provided names.
 - **Documentation:** Write UI text and project documentation in English. Update the guide that owns the rule and link to it elsewhere. Keep [README](README.md) examples and CLI help consistent. Keep this file authoritative for all agents, including Claude.
 
+## Isolate each editing task
+
+Use a separate Git worktree and branch for each task that changes files, including documentation. Read-only investigations can stay in the current checkout. Resume an existing worktree only if it belongs to the same task.
+
+1. Check `git status --short --branch` and `git worktree list`. Leave the shared checkout and its local edits in place. If the task depends on uncommitted changes there, ask the user how to include them.
+2. For a new task, run `git fetch origin main`, then `git worktree add --no-track -b <task-branch> ../sikill-<task> origin/main` from the repository root. Choose an unused branch and sibling directory. Local `main` may be stale. If setup fails, report the blocker instead of editing the shared checkout.
+3. Confirm the new worktree's branch and that its `HEAD` matches the fetched `origin/main`. Run all edits, checks, builds and commits in the task worktree. Leave other sessions' worktrees alone.
+
 ## Work with protected `main`
 
-Use a task branch based on `main`. If a shared checkout prevents switching branches, leave local edits uncommitted and report the blocker. Never push directly to `main`, force-push it, delete it or bypass its [protection rules](https://github.com/salmanfaris06/sikill/rules/29435268).
+Never push directly to `main`, force-push it, delete it or bypass its [protection rules](https://github.com/salmanfaris06/sikill/rules/29435268).
 
 1. After local verification, push only the task branch and [open a pull request](CONTRIBUTING.md#open-a-pull-request) targeting `main`. This applies to documentation changes too.
 2. Before merging, bring the branch up to date with `main`, resolve all review threads and confirm all seven [native platform checks](.github/workflows/native.yml) pass on the latest revision. GitHub requires no second reviewer. This does not authorize a merge.
