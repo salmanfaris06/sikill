@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.3.8](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.8) · 2026-12-14
 
 - The terminal dashboard reuses search results as you type and opens long details one page at a time. Press `End` to see the last page and exact line count. No rescan or cache migration is required.
 
