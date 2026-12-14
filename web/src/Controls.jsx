@@ -31,13 +31,13 @@ const agentMarks = [
   <><rect x="2" y="5" width="20" height="15" rx="6" fill="#96b1c8" /><path d="M6 9h5v5H6zm7 0h5v5h-5z" fill="#101827" /></>,
   <path d="M2 6h20M7 7v13m10-13v13" fill="none" stroke="#62c8a5" strokeWidth="3" />,
 ]
-const colors = ['#70b4ff', '#72e5bc', '#c2acff', '#ffad7b', '#ff8c9c', '#95c5f4']
+const colors = ['var(--skill-1)', 'var(--skill-2)', 'var(--skill-3)', 'var(--skill-4)', 'var(--skill-5)', 'var(--skill-6)']
 const shapes = ['M3 1h3v2H3zM1 3h2v4H1zm5 0h2v4H6zM3 7h3v2H3Z', 'M4 0h2v4h4v2H6v4H4V6H0V4h4Z', 'M0 2h4v4H0zm6 0h4v4H6zM3 7h4v3H3Z', 'M0 2h3v2H0zm3 2h4v2H3zM7 2h3v2H7zM0 6h3v2H0zm7 0h3v2H7Z', 'M1 0h8v2H1zm0 4h8v2H1zm0 4h8v2H1Z']
 
 export function Mark({ kind, id }) {
   return <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
     {kind === 'agents' ? agentMarks[id] : <>
-      <rect x="1" y="1" width="22" height="22" rx="5" fill="#1a283c" />
+      <rect x="1" y="1" width="22" height="22" rx="5" fill="var(--skill-bg)" />
       <path transform="translate(5 5) scale(1.4)" fill={colors[id % colors.length]} d={shapes[id % shapes.length]} />
     </>}
   </svg>

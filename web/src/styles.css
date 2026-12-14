@@ -22,6 +22,16 @@
       --muted: #95a4bc;
       --line: oklch(0.92 0.025 250 / .13);
       --strong: oklch(0.92 0.025 250 / .25);
+      --input-edge: oklch(.58 .04 250);
+      --selected: oklch(.82 .08 235);
+      --disabled: oklch(.65 .025 250);
+      --skill-bg: oklch(.28 .04 255);
+      --skill-1: var(--plot);
+      --skill-2: oklch(.84 .12 165);
+      --skill-3: oklch(.79 .1 293);
+      --skill-4: oklch(.82 .11 56);
+      --skill-5: oklch(.8 .12 13);
+      --skill-6: oklch(.8 .07 250);
       --accent: #75ddff;
       --cta: oklch(.51 .205 260);
       --on-cta: white;
@@ -84,6 +94,13 @@
       background: transparent;
       border: 0;
       padding: 0;
+      min-inline-size: 44px;
+      min-block-size: 44px;
+    }
+
+    #stage button:disabled {
+      cursor: default;
+      color: var(--disabled);
     }
 
     :where(#stage) a {
@@ -199,9 +216,15 @@
     .navlinks a,
     .menu-link {
       display: inline-flex;
+      min-width: 44px;
+      justify-content: center;
       gap: 5px;
       align-items: center;
       min-height: 44px;
+    }
+
+    .nav-toggle {
+      display: none;
     }
 
     .actions {
@@ -225,21 +248,38 @@
       color: var(--on-cta);
       justify-content: center;
       white-space: nowrap;
-      transition: background-color 150ms ease-out, transform 150ms ease-out;
+      transition: background-color 150ms ease-out;
     }
 
     #stage .outline {
       background: transparent;
       border: 1px solid var(--strong);
       color: var(--ink);
-      min-height: 40px;
+      min-height: 44px;
       padding-inline: 14px;
       font-size: .875rem;
     }
 
-    #stage .btn:active,
-    #stage .copy:active {
-      transform: scale(.97);
+    #stage :where(button:enabled, a, summary):active {
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+
+    #stage .hero-actions .btn:active {
+      background-color: color-mix(in oklch, var(--cta) 88%, var(--bg));
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      #stage :where(button, a, summary) {
+        transition: transform 150ms ease-out;
+      }
+
+      #stage .btn {
+        transition: background-color 150ms ease-out, transform 150ms ease-out;
+      }
+
+      #stage :where(button:enabled, a, summary):active:not(:focus-visible) {
+        transform: scale(.97);
+      }
     }
 
     .signal-hero {
@@ -339,7 +379,6 @@
       display: grid;
       place-items: center;
       color: var(--secondary);
-      transition: transform 150ms ease-out, color 150ms ease-out;
     }
 
     .copy-status {
@@ -389,7 +428,6 @@
 
     #stage .tabset button {
       position: relative;
-      min-height: 32px;
       padding: 0 13px;
       border-radius: 5px;
       color: var(--secondary);
@@ -398,8 +436,8 @@
     }
 
     #stage .tabset [aria-pressed=true] {
-      background: var(--tint);
-      color: var(--accent);
+      background: var(--selected);
+      color: var(--bg);
     }
 
     .boards {
@@ -497,15 +535,14 @@
       justify-content: flex-end;
       gap: 3px;
       align-items: center;
-      min-height: 42px;
     }
 
-    #stage [aria-sort=descending] button,
+    #stage [aria-sort] button,
     #stage .unit {
       color: var(--ink);
     }
 
-    #stage [aria-sort=descending] svg {
+    #stage [aria-sort] svg {
       color: var(--accent);
     }
 
@@ -570,7 +607,7 @@
       height: 44px;
       border-radius: 7px;
       padding: 0 12px 0 40px;
-      border: 1px solid var(--strong);
+      border: 1px solid var(--input-edge);
       background: var(--bg);
       font-size: 1rem;
     }
@@ -578,6 +615,22 @@
     #stage input::placeholder {
       color: var(--muted);
       opacity: 1;
+    }
+
+    .pagination {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px var(--pad);
+      border-top: var(--hair) solid var(--line);
+      color: var(--secondary);
+      font-size: .875rem;
+    }
+
+    #stage .pagination button:enabled {
+      color: var(--accent);
+      font-weight: 600;
     }
 
     .none {
@@ -690,10 +743,11 @@
     }
 
     @media (hover: hover) and (pointer: fine) {
-      #stage :where(.navlinks a, .menu-link, .more, .copy, .metric, summary, .small-link):hover {
+      #stage :where(.navlinks a, .menu-link, .nav-toggle, .more, .copy, .metric, summary, .small-link):hover {
         color: var(--accent);
       }
 
+      #stage .pagination button:enabled:hover,
       #stage .small-link:hover,
       #stage .clear:hover {
         text-decoration: underline;
@@ -701,7 +755,7 @@
       }
 
       #stage .btn:hover {
-        background-color: color-mix(in oklch, var(--cta) 84%, var(--ink));
+        background-color: color-mix(in oklch, var(--cta) 92%, var(--ink));
       }
 
       #stage .outline:hover,
@@ -710,40 +764,25 @@
         color: var(--ink);
       }
 
+      #stage .search input:hover {
+        border-color: var(--secondary);
+      }
+
       #stage tbody tr:hover {
         background: color-mix(in oklch, var(--tint) 60%, transparent);
       }
     }
 
-    @media (pointer: coarse) {
-
-      #stage .tabset button,
-      #stage .metric,
-      #stage .outline {
-        min-height: 44px;
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-
-      #stage .btn,
-      #stage .copy {
-        transition: none;
-      }
-
-      #stage .btn:active,
-      #stage .copy:active {
-        transform: none;
+    @media (max-width: 530px),
+    (min-width: 861px) and (max-width: 1080px) {
+      .trend {
+        display: none;
       }
     }
 
     @media (max-width: 1080px) {
       .signal .board {
         --pad: 15px;
-      }
-
-      .signal .trend {
-        display: none;
       }
 
       .signal .intro {
@@ -764,10 +803,6 @@
     @media (max-width: 860px) {
       .signal .boards {
         grid-template-columns: minmax(0, 1fr);
-      }
-
-      .signal .trend {
-        display: table-cell;
       }
 
       .signal .intro {
@@ -798,39 +833,59 @@
     @media (max-width: 740px) {
       .top {
         min-height: 60px;
+        flex-wrap: wrap;
+        gap: 0 8px;
+        padding-block: 8px;
+      }
+
+      #stage .nav-toggle {
+        display: block;
+        font-size: .875rem;
+        font-weight: 500;
+        margin-inline-start: auto;
+      }
+
+      #stage .nav-toggle[aria-expanded=true] {
+        color: var(--accent);
       }
 
       .top .navlinks {
         display: none;
+        order: 1;
+        flex-basis: 100%;
+        justify-content: space-between;
+        margin-top: 8px;
+        border-top: var(--hair) solid var(--line);
+      }
+
+      .nav-toggle[aria-expanded=true]~.navlinks {
+        display: flex;
       }
 
       .actions svg+.link-label {
         display: none;
       }
 
-      .actions .menu-link {
-        min-width: 44px;
-        justify-content: center;
-      }
-
       .actions {
-        gap: 6px;
+        margin-inline-start: 0;
+        gap: 4px;
       }
 
       .horizon {
         display: flex;
+        min-height: 0;
         flex-direction: column;
         align-items: start;
       }
 
       .signal .intro {
         width: 100%;
-        padding-block: 44px 0;
+        padding-block: 26px 0;
       }
 
       .signal h1 {
         font-size: clamp(2.85rem, 9vw, 4.25rem);
-        margin-block: 14px 16px;
+        margin-block: 10px 12px;
       }
 
       .intro .lede {
@@ -838,15 +893,15 @@
       }
 
       .hero-actions {
-        margin-top: 22px;
+        margin-top: 16px;
       }
 
       .sky {
         position: relative;
-        width: min(116%, 550px);
-        align-self: end;
-        right: -7%;
-        margin: -2% 0 0;
+        width: min(90%, 330px);
+        align-self: center;
+        right: auto;
+        margin-block: 8px -26px;
       }
 
       .guide {
@@ -854,7 +909,8 @@
       }
 
       .reportbar {
-        padding-block: 18px;
+        padding-block: 14px;
+        gap: 8px;
       }
 
       .sample {
@@ -867,10 +923,6 @@
         --pad: 12px;
       }
 
-
-      #stage .trend {
-        display: none;
-      }
 
       #stage :where(th, td):first-child {
         width: 2.1rem;
@@ -920,6 +972,10 @@
       }
 
       .sample .context {
+        display: block;
+      }
+
+      .sample .sep {
         display: none;
       }
 
@@ -942,11 +998,6 @@
       #stage .hero-actions>* {
         width: 100%;
       }
-
-      .sky {
-        margin-top: 10px;
-      }
-
     }
 
     @media (max-width: 380px) {
@@ -975,8 +1026,20 @@
         font-size: 1.375rem;
       }
 
+      .top {
+        column-gap: 4px;
+      }
+
       #stage .outline {
         padding-inline: 10px;
+      }
+
+      #stage .outline svg {
+        display: none;
+      }
+
+      #stage .tabset button {
+        padding-inline: 7px;
       }
 
     }

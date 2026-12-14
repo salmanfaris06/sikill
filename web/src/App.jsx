@@ -16,10 +16,30 @@ function Brand() {
 }
 
 function Header() {
-  return <header className="mast">
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuToggle = useRef(null)
+
+  return <header className="mast"
+    onClickCapture={event => {
+      if (menuOpen && event.target.closest('a')) setMenuOpen(false)
+    }}
+    onKeyDown={event => {
+      if (menuOpen && event.key === 'Escape') {
+        setMenuOpen(false)
+        menuToggle.current.focus()
+      }
+    }}
+    onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false)
+    }}
+  >
     <div className="top wrap">
       <Brand />
-      <nav className="navlinks" aria-label="Main">
+      <button type="button" className="nav-toggle" ref={menuToggle}
+        aria-expanded={menuOpen} aria-controls="main-nav" onClick={() => setMenuOpen(open => !open)}>
+        Menu
+      </button>
+      <nav id="main-nav" className="navlinks" aria-label="Main">
         <a href="#report">Rankings</a>
         <a href="#guide">How it works</a>
         <a href={`${repo}/blob/main/docs/index.md`}>Docs <Icon name="external" size={14} /></a>
@@ -72,7 +92,7 @@ function Intro() {
         <h1>Which skills do<br />your agents load?</h1>
         <p className="lede">Sikill reads your local coding sessions. See which skills load most often and compare task outcomes in your terminal.</p>
         <div className="hero-actions">
-          <a className="btn" href="#report">Explore rankings <Icon name="down" /></a>
+          <a className="btn" href="#report">Explore sample report <Icon name="down" /></a>
           <Command />
         </div>
       </div>
