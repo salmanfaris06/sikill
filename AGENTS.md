@@ -30,8 +30,25 @@ Use [isolated synthetic sessions](docs/development.md#isolate-test-data) for rep
 - **Presentation:** Keep shared calculations in the report layer. Use full project and source IDs for filtering and JSON. Shorten labels only for display. Measure terminal cells, not JavaScript string length, when clipping user-provided names.
 - **Documentation:** Write UI text and project documentation in English. Update the guide that owns the rule and link to it elsewhere. Keep [README](README.md) examples and CLI help consistent. Keep this file authoritative for all agents, including Claude.
 
+## Work with protected `main`
+
+Use a task branch based on `main`. If a shared checkout prevents switching branches, leave local edits uncommitted and report the blocker. Never push directly to `main`, force-push it, delete it or bypass its [protection rules](https://github.com/salmanfaris06/sikill/rules/29435268).
+
+1. After local verification, push only the task branch and [open a pull request](CONTRIBUTING.md#open-a-pull-request) targeting `main`. This applies to documentation changes too.
+2. Before merging, bring the branch up to date with `main`, resolve all review threads and confirm all seven [native platform checks](.github/workflows/native.yml) pass on the latest revision. GitHub requires no second reviewer. This does not authorize a merge.
+
+## Account for automatic releases
+
+Before merging a task PR, tell the user what the merge can publish. Apply both release paths if the PR changes the application and the root README.
+
+- **Application changes:** Check the [release criteria](docs/release.md#release-pull-requests). Use a Conventional Commit PR title or squash subject and record migration or rescan instructions under `## Unreleased` in `CHANGELOG.md`. Merging qualifying changes or an explicit [distribution patch request](docs/release.md#request-a-distribution-patch) starts automatic publication to GitHub and npm without another approval.
+- **Root `README.md`:** [Sync npm README](docs/release.md#automatic-npm-readme-publishing) publishes a launcher patch if the published README differs. After merging, verify the patch or confirm the workflow skipped identical content or a native version bump. A README-only change needs no native packages or tag.
+- **Other documentation, tests or CI alone:** These changes do not request a release.
+
+Leave version selection, download links and tags to the workflows. Never edit or manually merge the bot's `automation/release` PR. After a qualifying merge, follow the bot PR through auto-merge and verify the GitHub downloads and [npm packages](docs/release.md#npm-distribution). If a step fails, report the failed stage and link the run. Follow the [recovery guide](docs/release.md#recover-a-stopped-release) before any authorized retry. Never move a tag or republish a version.
+
 ## Finish the task
 
 After the last edit, apply every relevant [verification check](CONTRIBUTING.md#verify-the-change). Report the observed result, commands run, and any unverified behavior. For an investigation, give the evidence and its limits instead.
 
-Preserve unrelated local edits. Keep build outputs in `dist/` and out of commits. Treat building, committing, pushing, and publishing a release as separate actions. Perform only the actions the user authorized.
+Preserve unrelated local edits. Keep build outputs in `dist/` and out of commits. Treat builds, commits, pushes, opening PRs, merges, tags and manual releases as separate actions. Perform only the actions the user authorized.
