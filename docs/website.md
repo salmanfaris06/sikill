@@ -14,12 +14,16 @@ Open the local URL that Vite prints. To build the site, run `bun run build` in `
 
 ## Explore the sample report
 
-Choose 7 or 30 days to compare both rankings. Changing the period keeps each table’s search and sort order. Open a ranking to search the full list or move through five results at a time. The rank number shows the position before filtering.
+Select **Sample report** to follow `tdd` through 30 days of synthetic sessions. **Sessions** shows when the skill loaded. **Companions** shows which other skills loaded alongside it. **Outcomes** compares similar tasks with and without the skill. Select a terminal screenshot to open it at full size.
 
-The bars show daily sessions over the last seven days, oldest first. All rows in a table share the same scale. The skills and agents tables have separate scales.
+Select **Copy** at the top of the page or just above the FAQ, then paste `npx sikill@latest` into your terminal. If your browser blocks clipboard access, copy the selected command manually.
 
-## Design decision: Signal
+The **Agents** list scrolls automatically. Use the pause button to stop it. If you prefer reduced motion, the page shows a static list instead.
 
-Keep the dark background, blue radio telescope illustration and two rankings. Show five skills and five agents by default, with 30 days selected. Both tables use the same period. Stack them on narrow screens. Keep the launch command next to the link to the rankings.
+## Design decision: Field
 
-The alternatives made comparison harder. Console put the rankings on separate tabs. Index showed skills for one selected agent at a time. Signal takes more vertical space on phones, but visitors can compare both rankings without switching views.
+Field follows one skill through the report. The page uses the dark [Vega theme by Faiz](https://github.com/julianromli/shadcn-vega-faiz) with Inter Regular for paragraphs and Inter Medium for headings and controls. The bright **Copy** button stands out against the neutral surfaces. The moonlit opening and sunset use muted colors and a fine halftone pattern. The pattern stays behind the text and terminal screenshots.
+
+Use the arrow keys to switch chapters when the chapter selector has focus.
+
+The previous Signal design and the Pulse prototype put two rankings first. Dusk offered a broader tour of the dashboard. Field gives up interactive rankings and shows the terminal farther down the page so visitors can follow one example from a recorded load to a comparison.
