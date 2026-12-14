@@ -1,152 +1,139 @@
 import { useEffect, useRef, useState } from 'react'
-import { Icon, Options } from './Controls.jsx'
-import Observatory from './Observatory.jsx'
-import Rankings from './Rankings.jsx'
+import interLicense from '@fontsource-variable/inter/LICENSE?url&inline'
+import { Icon } from './Controls.jsx'
+import AgentMarquee from './AgentMarquee.jsx'
+import CaseStudy from './CaseStudy.jsx'
 
 const repo = 'https://github.com/salmanfaris06/sikill'
-const commands = { npm: 'npx sikill@latest', Bun: 'bun x --bun sikill@latest' }
+const docs = `${repo}/blob/main/docs`
+const command = 'npx sikill@latest'
 
 function Brand() {
-  return <a className="brand" href="#home" aria-label="Sikill home">
-    <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24">
-      <path fill="currentColor" d="M1 14h7V8h7V2h8v20H1z" />
-      <path fill="var(--bg)" d="M6 17h7v-3h4v-3h2v5h-4v3H6z" />
-    </svg>Sikill
-  </a>
+  return <a className="brand" href="#home" aria-label="Sikill home">Sikill</a>
 }
 
 function Header() {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const menuToggle = useRef(null)
-
-  return <header className="mast"
-    onClickCapture={event => {
-      if (menuOpen && event.target.closest('a')) setMenuOpen(false)
-    }}
-    onKeyDown={event => {
-      if (menuOpen && event.key === 'Escape') {
-        setMenuOpen(false)
-        menuToggle.current.focus()
-      }
-    }}
-    onBlur={event => {
-      if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false)
-    }}
-  >
+  const [open, setOpen] = useState(false)
+  const toggle = useRef(null)
+  return <header className="mast" onBlur={e => {
+    if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+  }} onKeyDown={e => {
+    if (open && e.key === 'Escape') {
+      setOpen(false)
+      toggle.current.focus()
+    }
+  }} onClickCapture={e => { if (open && e.target.closest('a')) setOpen(false) }}>
     <div className="top wrap">
       <Brand />
-      <button type="button" className="nav-toggle" ref={menuToggle}
-        aria-expanded={menuOpen} aria-controls="main-nav" onClick={() => setMenuOpen(open => !open)}>
-        Menu
-      </button>
-      <nav id="main-nav" className="navlinks" aria-label="Main">
-        <a href="#report">Rankings</a>
-        <a href="#guide">How it works</a>
-        <a href={`${repo}/blob/main/docs/index.md`}>Docs <Icon name="external" size={14} /></a>
-      </nav>
-      <div className="actions">
-        <a className="menu-link" href={repo} aria-label="GitHub repository"><Icon name="github" size={20} /><span className="link-label">GitHub</span></a>
-        <a className="btn outline" href="#run"><Icon name="terminal" size={16} />Run locally</a>
+      <div className="navigation">
+        <button type="button" ref={toggle} className="nav-toggle" aria-expanded={open} aria-controls="main-nav"
+          onClick={() => setOpen(!open)}>Menu <Icon name="chevron" size={14} /></button>
+        <nav className="navlinks" id="main-nav" aria-label="Main">
+          <a href="#tour">Sample report</a><a href="#agents">Agents</a><a href="#faq">FAQ</a>
+          <a href={`${docs}/index.md`}>Docs <Icon name="external" size={14} /></a>
+        </nav>
       </div>
+      <a className="btn" href={repo}><Icon name="github" />Star on GitHub</a>
     </div>
   </header>
 }
 
-function Command({ manager = 'npm' }) {
+function Intro() {
+  return <section className="cover" aria-labelledby="intro-title">
+    <div className="wrap">
+      <h1 id="intro-title">Did your agent<br />load that skill?</h1>
+      <p className="lede">Sikill reads your local coding history. Follow a skill through the sessions where it loaded and compare task outcomes in your terminal.</p>
+      <CommandField />
+    </div>
+  </section>
+}
+
+function Agents() {
+  return <section id="agents" className="compat wrap" aria-labelledby="compat-heading">
+    <div className="section-head">
+      <h2 id="compat-heading">Agents with local history</h2>
+      <a className="resource" href={`${repo}#supported-agents`}>All 66 clients <Icon name="external" size={15} /></a>
+    </div>
+    <AgentMarquee />
+    <p>Some clients record activity alone. Sikill only counts a load when the log shows the skill’s instructions entered the conversation.</p>
+  </section>
+}
+
+function CommandField() {
   const [status, setStatus] = useState('')
+  const copied = status === 'Copied'
   const code = useRef(null)
   const timer = useRef(null)
   useEffect(() => () => clearTimeout(timer.current), [])
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(commands[manager])
+      await navigator.clipboard.writeText(command)
       if (!code.current) return
+      clearTimeout(timer.current)
       setStatus('Copied')
+      timer.current = setTimeout(() => setStatus(''), 1500)
     } catch {
       if (!code.current) return
+      clearTimeout(timer.current)
       window.getSelection()?.selectAllChildren(code.current)
       setStatus('Copy the selected command manually.')
     }
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => setStatus(''), 2400)
   }
 
-  return <div className="command">
-    <div className="copybox">
-      <span className="prompt" aria-hidden="true">$</span>
-      <code ref={code}>{commands[manager]}</code>
-      <button type="button" className="copy" aria-label="Copy command" onClick={copy}>
-        <Icon name={status === 'Copied' ? 'check' : 'copy'} />
+  return <div className="command-actions">
+    <div className="installer">
+      <button className="launch" type="button" aria-label={`Copy command: ${command}`} onClick={copy}>
+        <Icon name="terminal" size={18} />
+        <code ref={code}>{command}</code>
+        <span className="copy-action" aria-hidden="true">
+          <Icon name={copied ? 'check' : 'copy'} />{copied ? 'Copied' : 'Copy'}
+        </span>
       </button>
+      <span className="result" role="status" data-copied={copied}>{status}</span>
     </div>
-    <span className="copy-status" role="status">{status}</span>
+    <a className="btn" href={repo}><Icon name="github" />View on GitHub</a>
   </div>
-}
-
-function Intro() {
-  return <section className="signal-hero">
-    <div className="wrap horizon">
-      <div className="intro">
-        <div className="caption"><Icon name="signal" size={19} />Local skill analytics</div>
-        <h1>Which skills do<br />your agents load?</h1>
-        <p className="lede">Sikill reads your local coding sessions. See which skills load most often and compare task outcomes in your terminal.</p>
-        <div className="hero-actions">
-          <a className="btn" href="#report">Explore sample report <Icon name="down" /></a>
-          <Command />
-        </div>
-      </div>
-      <Observatory />
-    </div>
-  </section>
 }
 
 function Install() {
-  const [manager, setManager] = useState('npm')
-  return <div id="run">
-    <h2>Run Sikill locally</h2>
-    <p>Paste the command into your terminal. Sikill opens a report for the last 30 days across your projects. Press <code>q</code> to quit.</p>
-    <Options label="Package manager" options={Object.keys(commands)} value={manager} onChange={setManager} />
-    <Command key={manager} manager={manager} />
-    <a className="small-link" href={`${repo}#native-downloads`}>Download a standalone executable <Icon name="external" size={16} /></a>
-  </div>
+  return <section id="run" className="panorama" aria-labelledby="run-title">
+    <h2 id="run-title">See your last 30&nbsp;days in the terminal.</h2>
+    <p>Copy the command and run it on the machine where you code.</p>
+    <CommandField />
+  </section>
 }
 
-function Guide() {
-  return <section className="guide wrap" id="guide" aria-label="About Sikill">
-    <div>
-      <h2>How it works</h2>
-      <details open>
-        <summary>What counts as a load?</summary>
-        <p>Sikill looks for evidence that skill instructions entered the conversation. Installing a skill or mentioning its name doesn’t count.</p>
-      </details>
-      <details>
-        <summary>Why do sessions and loads differ?</summary>
-        <p>If an agent loads the same skill three times in one session, Sikill counts three loads and one session for that skill.</p>
-      </details>
-      <details>
-        <summary>Can I compare task outcomes?</summary>
-        <p>Press <code>3</code> in the terminal to open Impact. Compare similar tasks with and without a skill. A difference alone doesn’t tell you what caused it.</p>
-      </details>
-      <details>
-        <summary>Where does my history go?</summary>
-        <p>Sikill reads local session files and keeps its cache on your machine. The sample on this page uses synthetic sessions and never reads your files.</p>
-      </details>
-    </div>
-    <Install />
+const questions = [
+  ['What is Sikill?', 'Sikill is a free, open-source terminal dashboard for developers who use coding agents. It reads local session history to show which skills loaded and how similar tasks turned out. A skill is a named set of instructions for an agent.'],
+  ['When should I run it?', 'After adding a skill, check whether it appeared in your sessions. Before removing it, widen the time range or check another project. Press d to change the period, p to pick a project and r to rescan.'],
+  ['Where does my history go?', 'Sikill reads logs on your computer. Its local cache stores metrics and identifiers, not prompts, code, commands or tool output. Check project names, skill names and session IDs before sharing a report. This page uses synthetic examples only.'],
+  ['Why do loads and sessions differ?', 'If an agent loads a skill twice in one conversation, Sikill counts two loads and one session for that skill. Installing a skill or mentioning its name doesn’t count. A load doesn’t prove the agent followed the instructions.'],
+  ['Can Sikill tell me whether a skill helped?', 'Impact compares outcomes for similar tasks with and without a skill. Only exact matches inform recommendations. Missing outcomes stay unknown. A difference is a reason to review the tasks, not proof that the skill caused it.'],
+  ['How do I get a report without installing globally?', <>Run <code>{command}</code> in an interactive terminal. If you use Bun, run <code>bun x --bun sikill@latest</code> instead. Overview opens for the last 30 days. Press <kbd>q</kbd> to quit. Add <code>--json</code> to print the report instead, or <code>--help</code> to check the command without reading history.</>],
+]
+
+function Questions() {
+  return <section className="questions wrap" id="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Frequently asked questions</h2>
+    <div>{questions.map(([question, answer]) => <details key={question}>
+      <summary>{question}<span aria-hidden="true"><Icon name="chevron" /><Icon name="chevron" /></span></summary>
+      <p>{answer}</p>
+    </details>)}</div>
   </section>
 }
 
 function Footer() {
-  return <footer className="foot">
-    <div className="wrap space">
-      <Brand />
-      <nav className="navlinks" aria-label="Resources">
-        <a href={`${repo}#supported-agents`}>Supported agents</a>
-        <a href={`${repo}/blob/main/docs/metrics.md`}>Counting rules</a>
-        <a href={`${repo}/blob/main/docs/index.md`}>Docs</a>
-        <a href={`${repo}/blob/main/LICENSE`}>MIT license</a>
-      </nav>
+  return <footer className="end">
+    <div className="wrap">
+      <div>
+        <Brand />
+        <a href={`${repo}/blob/main/LICENSE`}>MIT License</a>
+        <a href={interLicense} download="Inter-OFL.txt">Inter font license</a>
+      </div>
+      <nav aria-label="Product"><strong>Product</strong><a href="#tour">Explore Sikill</a><a href="#agents">Agents</a><a href="#run">Get Sikill</a></nav>
+      <nav aria-label="Documentation"><strong>Documentation</strong><a href={`${docs}/index.md`}>Guides</a><a href={`${docs}/metrics.md`}>Counting rules</a><a href={`${repo}#privacy`}>Privacy</a></nav>
+      <nav aria-label="Project"><strong>Project</strong><a href={repo}>GitHub</a><a href={`${repo}/releases`}>Releases</a><a href={`${repo}/issues`}>Issues</a></nav>
     </div>
   </footer>
 }
@@ -157,8 +144,14 @@ export default function App() {
     <Header />
     <main id="main" tabIndex={-1}>
       <Intro />
-      <Rankings />
-      <Guide />
+      <CaseStudy />
+      <aside className="margin-note wrap">
+        <h2>What if a skill never shows up?</h2>
+        <p>Before you remove it, check Skills → Unobserved. Change the project or widen the time range. If the log only records token usage, Sikill can’t tell which instructions the agent loaded.</p>
+      </aside>
+      <Agents />
+      <Install />
+      <Questions />
     </main>
     <Footer />
   </>

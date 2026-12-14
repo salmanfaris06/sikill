@@ -4,19 +4,22 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#080808" />
+  <link rel="preload" href="/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2" as="font"
+    type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/src/styles.css" />
   <title>Sikill · Local skill analytics for coding agents</title>
   <meta name="description"
-    content="Explore a sample skill report, then run Sikill in your terminal to see which skills your coding agents loaded." />
+    content="See which skills your coding agents loaded. Follow one skill through a sample report, then compare similar tasks in your own terminal." />
 </head>
 
-<body class="page signal">
+<body>
   <div id="stage"></div>
   <noscript>
-    <h1>Which skills do your agents load?</h1>
-    <p>Sikill reads your local coding sessions. Enable JavaScript for the interactive sample or <a
+    <h1>Did your agent load that skill?</h1>
+    <p>Sikill reads your local coding history and compares task outcomes. Enable JavaScript for the guided example or <a
         href="https://github.com/salmanfaris06/sikill#screenshots">view the terminal screenshots</a>.</p>
-    <p>Run <code>npx sikill@latest</code> or <code>bun x --bun sikill@latest</code> in your terminal to see your own
-      report.</p>
+    <p>Run <code>npx sikill@latest</code> in your terminal to see your own report.</p>
   </noscript>
   <script type="module" src="/src/main.jsx"></script>
 </body>
