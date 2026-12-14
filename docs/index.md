@@ -34,6 +34,7 @@
 | Add a reader or change how sessions are attributed | [Discovery and attribution](architecture.md#discovery-and-attribution) and [adapter tests](development.md#test-an-agent-adapter) |
 | Understand why extraction changes can require a rescan | [Decision 0001: cache derived facts](adr/0001-cache-derived-facts.md) |
 | Change a terminal view | [Terminal design](../DESIGN.md) |
+| Preview the website without scanning history | [Homepage and design decision](website.md) |
 | Work as a coding agent | [Repository instructions](../AGENTS.md) |
 | Report a bug, submit a change or review one | [Contribution guide](../CONTRIBUTING.md) |
 | Sync the GitHub README to npm | [Automatic npm README publishing](release.md#automatic-npm-readme-publishing) |
