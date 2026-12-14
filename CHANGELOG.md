@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (distribution patch 0.3.7)
+## [0.3.7](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.7) · 2026-12-14
 
 - This distribution patch exercises automatic publication to GitHub and npm. The release workflow checks the SHA-512 of each public npm download against its build artifact.
 - Application behavior is unchanged from 0.3.6. No rescan, cache rebuild or JSON migration is required.
