@@ -44,13 +44,25 @@ export function nextVersion(source: string, latest: string, messages: string[]) 
   return `${major}.${minor}.${patch + 1}`;
 }
 
+const header = '# Changelog\n\n';
+const pendingHeading = /^## (?:\[Unreleased\]|Unreleased(?: \(distribution patch ([\d.]+)\))?)\n/;
+
+export function distributionPatch(text: string) {
+  if (!text.startsWith(header)) return;
+  return text.slice(header.length).match(pendingHeading)?.[1];
+}
+
 export function changelog(text: string, version: string, date: string, messages: string[]) {
-  const header = '# Changelog\n\n';
   assert(text.startsWith(header), 'Unexpected changelog heading');
   const entries = text.slice(header.length);
-  const pending = entries.match(/^## (?:\[Unreleased\]|Unreleased)\n/);
+  const pending = entries.match(pendingHeading);
   const end = pending ? entries.indexOf('\n## ') : 0;
   const notes = pending && entries.slice(pending[0].length, end < 0 ? undefined : end).trim();
+  if (pending?.[1]) {
+    assert.equal(pending[1], version, 'Distribution request must match the next patch');
+    assert(!messages.length, 'Review application changes before requesting a distribution patch');
+    assert(notes, 'Distribution patches require release notes');
+  }
   const history = pending ? (end < 0 ? '' : entries.slice(end + 1)) : entries;
   const summary = notes || messages.map(msg => `- ${subject(msg)}`).join('\n');
   return `${header}## [${version}](https://github.com/${repo}/releases/tag/v${version}) · ${date}\n\n${summary}\n\n${history}`;
@@ -85,12 +97,16 @@ function plan(ref: string) {
   if (!git('tag', '--list', tag, '--merged', ref).trim()) return;
   const files = git('diff', '--name-only', '--no-renames', '-z', tag, ref).split('\0');
   const paths = applicationFiles(files, manifest(tag), current);
-  if (!paths.length) return;
-  const messages = git('log', '--first-parent', '-z', '--format=%B', `${tag}..${ref}`, '--', ...paths).split('\0').filter(Boolean);
-  assert(messages.length, 'Missing application history');
+  const log = read(ref, 'CHANGELOG.md');
+  if (!paths.length && !distributionPatch(log)) return;
+  const messages = paths.length
+    ? git('log', '--first-parent', '-z', '--format=%B', `${tag}..${ref}`, '--', ...paths).split('\0').filter(Boolean)
+    : [];
+  assert(!paths.length || messages.length, 'Missing application history');
   const latest = execFileSync('npm', ['view', 'sikill@latest', 'version', '--prefer-online'], { encoding: 'utf8' }).trim();
   const version = nextVersion(current.version, latest, messages);
-  return { version, current, messages };
+  const entry = changelog(log, version, new Date().toISOString().slice(0, 10), messages);
+  return { version, current, entry };
 }
 
 function main() {
@@ -109,10 +125,10 @@ function main() {
   const ref = verify ? before : 'HEAD';
   const proposal = plan(ref);
   if (!proposal) {
-    assert(!verify, 'No application changes since the previous tag');
+    assert(!verify, 'No application changes or distribution patch requested');
     return;
   }
-  const { version, current, messages } = proposal;
+  const { version, current } = proposal;
   const pkg = { ...current, version };
   const readme = downloads(read(ref, 'README.md'), version);
   if (verify) {
@@ -127,7 +143,7 @@ function main() {
     assert(!git('tag', '--list', `v${version}`).trim(), 'Release tag already exists');
     writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
     writeFileSync('README.md', readme);
-    writeFileSync('CHANGELOG.md', changelog(read(ref, 'CHANGELOG.md'), version, new Date().toISOString().slice(0, 10), messages));
+    writeFileSync('CHANGELOG.md', proposal.entry);
   }
   appendFileSync(process.env.GITHUB_OUTPUT!, `version=${version}\n`);
 }

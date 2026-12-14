@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { applicationFiles, changelog, downloads, nextVersion, releasePull } from '../scripts/release';
+import { applicationFiles, changelog, distributionPatch, downloads, nextVersion, releasePull } from '../scripts/release';
 
 const previous = { version: '0.3.3', dependencies: { react: '19.3.0' } };
 
@@ -54,6 +54,21 @@ test('promote migration notes once and retain old releases, or derive notes from
     .toBe(heading + entry + '- Rescan required.\n\n' + history);
   expect(changelog(heading + history, '0.4.0', '2026-01-02', messages))
     .toBe(heading + entry + '- feat: add report\n\n' + history);
+});
+
+test('a distribution request is explicit, pinned to the next patch and consumed once', () => {
+  const header = '# Changelog\n\n';
+  const request = header + '## Unreleased (distribution patch 0.3.6)\n\n';
+  const log = request + '- Align downloads.\n\n## 0.3.3\n\n- Previous.\n';
+  expect(distributionPatch(header + '## Unreleased\n\n- New notes.\n')).toBeUndefined();
+  expect(distributionPatch(log)).toBe('0.3.6');
+  const version = nextVersion('0.3.3', '0.3.5', []);
+  const released = changelog(log, version, '2026-01-02', []);
+  expect(released).toContain('releases/tag/v0.3.6) · 2026-01-02\n\n- Align downloads.\n\n## 0.3.3');
+  expect(distributionPatch(released)).toBeUndefined();
+  expect(() => changelog(log, '0.3.7', '2026-01-02', [])).toThrow('next patch');
+  expect(() => changelog(log, version, '2026-01-02', ['fix: new behavior'])).toThrow('application changes');
+  expect(() => changelog(request, version, '2026-01-02', [])).toThrow('release notes');
 });
 
 test('update all eight downloads and checksums without rewriting migration references', () => {

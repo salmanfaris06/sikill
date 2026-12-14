@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (distribution patch 0.3.6)
+
+- GitHub downloads and all eight npm packages now share version 0.3.6. The npm launcher selects the executable for your platform.
+- The application is unchanged from the previous native release. No rescan, cache rebuild or JSON migration is required.
+
 ## [0.3.3](https://www.npmjs.com/package/sikill/v/0.3.3) · 2026-12-13
 
 - Run `npx sikill@latest` or `bun x --bun sikill@latest` without a global install. The [npm package](README.md#run-with-npm-or-bun) selects the executable for your system. The [v0.3.2 downloads](README.md#native-downloads) remain available. Input formats, cached data and JSON output are unchanged.
