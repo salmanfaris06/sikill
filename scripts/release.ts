@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 
 const repo = 'salmanfaris06/sikill';
@@ -9,13 +9,24 @@ const releaseFiles = ['CHANGELOG.md', 'README.md', 'package.json'];
 
 type Manifest = { version: string; dependencies?: Record<string, string>; optionalDependencies?: Record<string, string> };
 type Pull = {
-  merged_at: string | null; merge_commit_sha: string; base: { ref: string };
-  head: { ref: string; repo: { full_name: string } | null };
+  user: { type: string; id: number };
+  merged_at: string | null; merge_commit_sha: string | null;
+  base: { ref: string; sha: string };
+  head: { ref: string; sha: string; repo: { full_name: string } | null };
 };
 
-export function releasePull(pulls: Pull[], sha: string) {
-  return pulls.some(pr => pr.merged_at && pr.merge_commit_sha === sha && pr.base.ref === 'main' &&
-    pr.head.ref === 'automation/release' && pr.head.repo?.full_name === repo);
+function trustedPull(pr: Pull, bot: string) {
+  return pr.user.type === 'Bot' && String(pr.user.id) === bot && pr.base.ref === 'main' &&
+    pr.head.ref === 'automation/release' && pr.head.repo?.full_name === repo;
+}
+
+export function releasePull(pulls: Pull[], sha: string, bot: string) {
+  return pulls.some(pr => pr.merged_at && pr.merge_commit_sha === sha && trustedPull(pr, bot));
+}
+
+export function authorize(pr: Pull & { state: string; draft: boolean }, base: string, head: string, bot: string) {
+  assert(trustedPull(pr, bot) && pr.state === 'open' && !pr.draft, 'Expected an open release app PR');
+  assert(pr.base.sha === base && pr.head.sha === head, 'Release PR changed during preparation');
 }
 
 export function applicationFiles(files: string[], previous: Manifest, current: Manifest) {
@@ -110,7 +121,12 @@ function plan(ref: string) {
 }
 
 function main() {
-  const [action, before] = process.argv.slice(2);
+  const [action, before, head] = process.argv.slice(2);
+  const bot = process.env.RELEASE_BOT_ID ?? '';
+  if (action === 'authorize') {
+    authorize(JSON.parse(readFileSync(0, 'utf8')), before, head, bot);
+    return;
+  }
   const verify = action === 'verify';
   assert(verify || action === 'prepare');
   if (verify) {
@@ -118,7 +134,7 @@ function main() {
     if (manifest(before).version === manifest('HEAD').version) return;
     const sha = git('rev-parse', 'HEAD').trim();
     const pulls = execFileSync('gh', ['api', `repos/${repo}/commits/${sha}/pulls`], { encoding: 'utf8' });
-    assert(releasePull(JSON.parse(pulls), sha), 'Only a merged automation/release PR can publish');
+    assert(releasePull(JSON.parse(pulls), sha, bot), 'Only a merged release app PR can publish');
     const changed = git('diff', '--name-only', '--no-renames', before, 'HEAD').trim().split('\n');
     assert.deepEqual(changed, releaseFiles, 'Unexpected release PR files');
   }

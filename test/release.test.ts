@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { applicationFiles, changelog, distributionPatch, downloads, nextVersion, releasePull } from '../scripts/release';
+import { applicationFiles, authorize, changelog, distributionPatch, downloads, nextVersion, releasePull } from '../scripts/release';
 
 const previous = { version: '0.3.3', dependencies: { react: '19.3.0' } };
 
@@ -32,17 +32,32 @@ test('the highest impact wins for squash, scoped, and merge commit subjects', ()
   expect(nextVersion('1.2.3', '1.2.5', ['feat: export\n\nBREAKING CHANGE: renamed columns'])).toBe('2.0.0');
 });
 
-test('only the merged release branch in this repository authorizes the exact release SHA', () => {
-  const pr = {
-    merged_at: '2026-01-01', merge_commit_sha: 'abc', base: { ref: 'main' },
-    head: { ref: 'automation/release', repo: { full_name: 'salmanfaris06/sikill' } }
-  };
-  expect(releasePull([pr], 'abc')).toBe(true);
-  expect(releasePull([pr], 'def')).toBe(false);
-  expect(releasePull([{ ...pr, merged_at: null }], 'abc')).toBe(false);
-  expect(releasePull([{ ...pr, head: { ...pr.head, ref: 'feature' } }], 'abc')).toBe(false);
-  expect(releasePull([{ ...pr, head: { ...pr.head, repo: { full_name: 'fork/sikill' } } }], 'abc')).toBe(false);
-  expect(releasePull([{ ...pr, base: { ref: 'preview' } }], 'abc')).toBe(false);
+const release = {
+  user: { type: 'Bot', id: 42 }, base: { ref: 'main', sha: 'base' },
+  head: { ref: 'automation/release', sha: 'generated', repo: { full_name: 'salmanfaris06/sikill' } },
+  merged_at: '2026-01-01', merge_commit_sha: 'abc'
+};
+
+test('auto-merge requires the release app proposal and the exact generated head and base', () => {
+  const pr = { ...release, state: 'open', draft: false, merged_at: null, merge_commit_sha: null };
+  authorize(pr, 'base', 'generated', '42');
+  expect(() => authorize(pr, 'base', 'replacement', '42')).toThrow('changed');
+  expect(() => authorize(pr, 'newer', 'generated', '42')).toThrow('changed');
+  for (const change of [{ state: 'closed' }, { draft: true }, { user: { type: 'User', id: 42 } },
+  { user: { type: 'Bot', id: 43 } }, { head: { ...pr.head, repo: null } }]) {
+    expect(() => authorize({ ...pr, ...change }, 'base', 'generated', '42')).toThrow('release app');
+  }
+});
+
+test('only the merged release app PR in this repository authorizes the exact release SHA', () => {
+  expect(releasePull([release], 'abc', '42')).toBe(true);
+  expect(releasePull([release], 'abc', '')).toBe(false);
+  expect(releasePull([release], 'abc', '43')).toBe(false);
+  expect(releasePull([release], 'def', '42')).toBe(false);
+  for (const change of [{ merged_at: null }, { head: { ...release.head, ref: 'feature' } },
+  { head: { ...release.head, repo: { full_name: 'fork/sikill' } } }, { base: { ...release.base, ref: 'preview' } }]) {
+    expect(releasePull([{ ...release, ...change }], 'abc', '42')).toBe(false);
+  }
 });
 
 test('promote migration notes once and retain old releases, or derive notes from the application commits', () => {
