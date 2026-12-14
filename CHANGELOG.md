@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (distribution patch 0.3.7)
+
+- This distribution patch exercises automatic publication to GitHub and npm. The release workflow checks the SHA-512 of each public npm download against its build artifact.
+- Application behavior is unchanged from 0.3.6. No rescan, cache rebuild or JSON migration is required.
+
 ## [0.3.6](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.6) · 2026-12-14
 
 - GitHub downloads and all eight npm packages now share version 0.3.6. The npm launcher selects the executable for your platform.
