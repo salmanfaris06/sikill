@@ -12,6 +12,10 @@ Before the first release, enable **Allow GitHub Actions to create and approve pu
 4. Select **Approve workflows to run** on the bot PR when prompted. Review the version, compatibility notes and downloads. Wait for all seven required checks. **Merge only when ready to publish.** The release PR includes README changes. The native launcher carries those changes, so the README workflow skips its separate patch.
 5. After all seven builds pass again on the merge commit, **Native builds** checks the merged PR, version and changed files. It verifies archive digests, creates a new tag at that commit and publishes eight GitHub downloads with SHA-256 hashes. It downloads the files again and checks the latest Windows executable. Only then does it start a tag run for npm using the same build artifacts. Review this deployment before approving it.
 
+### Request a distribution patch
+
+To align the published downloads without changing the application, submit a PR with `## Unreleased (distribution patch X.Y.Z)` as the first changelog entry and explain the change below it. Replace `X.Y.Z` with the next patch above both the tagged version and `sikill@latest`. The release PR consumes this heading. If npm advances, update the request. If application changes arrive, use a normal `## Unreleased` heading and review the notes instead. The same release PR, build checks and npm approval apply.
+
 ### Recover a stopped release
 
 - If no proposal appeared, check the last workflow run and the tag for `package.json`. Run **Prepare release PR** manually on `main` to refresh the proposal. A missing tag can mean the previous release is still building.
