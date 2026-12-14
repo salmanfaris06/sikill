@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (distribution patch 0.3.6)
+## [0.3.6](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.6) · 2026-12-14
 
 - GitHub downloads and all eight npm packages now share version 0.3.6. The npm launcher selects the executable for your platform.
 - The application is unchanged from the previous native release. No rescan, cache rebuild or JSON migration is required.
