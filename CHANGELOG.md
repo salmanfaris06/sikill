@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.4.0](https://github.com/salmanfaris06/sikill/releases/tag/v0.4.0) · 2026-12-14
 
 - The startup logo brightens from left to right, and the scan indicator leaves a fading trail. Overview bars brighten from the bottom up without changing height. Press `m` to toggle motion or start with `--no-motion`. No rescan or migration is required.
 
