@@ -16,7 +16,7 @@ Open the local URL that Vite prints. To build the site, run `bun run build` in `
 
 Select **Sample report** to follow `tdd` through 30 days of synthetic sessions. **Sessions** shows when the skill loaded. **Companions** shows which other skills loaded alongside it. **Outcomes** compares similar tasks with and without the skill. Select a terminal screenshot to open it at full size.
 
-Select **Copy** at the top of the page or just above the FAQ, then paste `npx sikill@latest` into your terminal. If your browser blocks clipboard access, copy the selected command manually.
+Select **Copy** at the top of the page or just above the FAQ, then paste `npx sikill@latest` into your terminal. Each copy field has a GitHub button beside it. If your browser blocks clipboard access, copy the selected command manually.
 
 The **Agents** list scrolls automatically. Use the pause button to stop it. If you prefer reduced motion, the page shows a static list instead.
 

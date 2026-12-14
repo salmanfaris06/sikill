@@ -335,7 +335,7 @@ kbd,
   letter-spacing: -.01em;
 }
 
-.cover .installer {
+.cover .command-actions {
   margin-top: 28px;
 }
 
@@ -587,6 +587,19 @@ kbd,
 .panorama p {
   margin-block: 12px 28px;
   color: var(--foreground);
+}
+
+.command-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 30rem);
+}
+
+.command-actions .btn {
+  min-height: 48px;
+  padding-inline: 16px;
 }
 
 .installer {
@@ -952,6 +965,16 @@ summary svg:last-child {
 
   .top .btn {
     padding-inline: 8px;
+  }
+
+  .command-actions {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .command-actions .btn,
+  .command-actions .installer {
+    width: 100%;
   }
 }
 

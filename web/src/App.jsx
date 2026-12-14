@@ -3,18 +3,13 @@ import interLicense from '@fontsource-variable/inter/LICENSE?url&inline'
 import { Icon } from './Controls.jsx'
 import AgentMarquee from './AgentMarquee.jsx'
 import CaseStudy from './CaseStudy.jsx'
-import logo from './logo.png'
 
 const repo = 'https://github.com/salmanfaris06/sikill'
 const docs = `${repo}/blob/main/docs`
 const command = 'npx sikill@latest'
 
-function Emblem({ size = 32 }) {
-  return <img src={logo} width={size} height={size} alt="" />
-}
-
 function Brand() {
-  return <a className="brand" href="#home" aria-label="Sikill home"><Emblem />Sikill</a>
+  return <a className="brand" href="#home" aria-label="Sikill home">Sikill</a>
 }
 
 function Header() {
@@ -86,21 +81,23 @@ function CommandField() {
     }
   }
 
-  return <div className="installer">
-    <button className="launch" type="button" aria-label={`Copy command: ${command}`} onClick={copy}>
-      <Icon name="terminal" size={18} />
-      <code ref={code}>{command}</code>
-      <span className="copy-action" aria-hidden="true">
-        <Icon name={copied ? 'check' : 'copy'} />{copied ? 'Copied' : 'Copy'}
-      </span>
-    </button>
-    <span className="result" role="status" data-copied={copied}>{status}</span>
+  return <div className="command-actions">
+    <div className="installer">
+      <button className="launch" type="button" aria-label={`Copy command: ${command}`} onClick={copy}>
+        <Icon name="terminal" size={18} />
+        <code ref={code}>{command}</code>
+        <span className="copy-action" aria-hidden="true">
+          <Icon name={copied ? 'check' : 'copy'} />{copied ? 'Copied' : 'Copy'}
+        </span>
+      </button>
+      <span className="result" role="status" data-copied={copied}>{status}</span>
+    </div>
+    <a className="btn" href={repo}><Icon name="github" />View on GitHub</a>
   </div>
 }
 
 function Install() {
   return <section id="run" className="panorama" aria-labelledby="run-title">
-    <Emblem size={48} />
     <h2 id="run-title">See your last 30&nbsp;days in the terminal.</h2>
     <p>Copy the command and run it on the machine where you code.</p>
     <CommandField />
