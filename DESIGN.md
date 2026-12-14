@@ -68,6 +68,10 @@ With `--inspect`, `Enter` opens the affected locations first. Show the filename 
 
 The first scan centers the `sikill` wordmark in OpenTUI's `tiny` font above the `material` spinner and the requested scope. During a refresh, keep the current report visible and show progress in the footer. The spinner indicates activity, not a percentage. Show results as soon as they arrive.
 
-Motion is limited to scan progress and the Overview chart's color transition. `--no-motion` or `SIKILL_REDUCED_MOTION=1` starts with static feedback. `m` toggles motion outside search. All values and actions must remain available with motion off.
+On the first scan, the wordmark brightens from left to right over 800 ms. The spinner has a bright leading edge and a fading trail. Never delay a report to finish an animation.
+
+When the Overview chart first appears or its data changes, the bars brighten from bottom to top over 256 ms. If the chart is hidden, start the transition when it becomes visible. Resizing a visible chart keeps the original end time. Show final bar heights, counts and labels from the first frame.
+
+`--no-motion` or `SIKILL_REDUCED_MOTION=1` starts with static feedback. `m` toggles motion outside search. All values and actions must remain available with motion off.
 
 For a change, use the [terminal verification checklist](CONTRIBUTING.md#verify-the-change) with synthetic data. Include a wide name, two labels that collide and an empty view. Shrink the terminal below the minimum with a warning location selected. Press an arrow key, `Enter`, `o` and `c`. No folder should open and the clipboard should stay unchanged. Restore the window and verify that the same location is selected.

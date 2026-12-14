@@ -26,7 +26,7 @@ const help = `Sikill · Local skill usage and task outcomes
   --db FILE       New file or existing Sikill cache. Default: ~/.sikill/stats.sqlite.
   --json          Print a 30-day report with scan diagnostics as JSON and exit.
   --inspect       Show local file locations in the interactive warning list only.
-  --no-motion     Disable the loading spinner and chart transitions.
+  --no-motion     Start without logo, spinner or chart animations.
   -h, --help      Show this help.
 
 Dashboard: 1 Overview · 2 Skills · 3 Impact · 4 Activity · 5 Patterns

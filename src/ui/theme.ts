@@ -9,8 +9,8 @@ export const colors = {
 export const surfaces = { background: '#0d1320', selection: '#203951', heading: '#162235' };
 
 export const fade = [
-  { read: '#49856f', command: '#996e5e', other: '#777599' },
-  { read: '#5fbb97', command: '#d69072', other: '#9493d7' },
-  { read: '#6cd5ab', command: '#f3a482', other: '#a7a6f3' },
+  { accent: '#46617c', read: '#49856f', command: '#996e5e', other: '#777599' },
+  { accent: '#589aba', read: '#5fbb97', command: '#d69072', other: '#9493d7' },
+  { accent: '#6bc9e8', read: '#6cd5ab', command: '#f3a482', other: '#a7a6f3' },
   colors,
 ];

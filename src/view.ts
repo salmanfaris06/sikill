@@ -3,7 +3,7 @@ import type { Combination, Comparison, Evidence, Indicator, Report, Row, Skill }
 export type Unobserved = { name: string; sources: Skill[] };
 export type Entry = Row | Unobserved | Combination;
 export type Tone = 'normal' | 'accent' | 'highlight' | 'muted' | 'warning' | 'error' | 'active' | 'selected' | 'read' | 'command' | 'other' | 'rule';
-export type Segment = { text: string; tone?: Tone };
+export type Segment = { text: string; tone?: Tone; barLevel?: number };
 export type Line = Segment & { spans?: Segment[] };
 
 export function line(spans: Segment[]): Line {

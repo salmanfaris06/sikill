@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The startup logo brightens from left to right, and the scan indicator leaves a fading trail. Overview bars brighten from the bottom up without changing height. Press `m` to toggle motion or start with `--no-motion`. No rescan or migration is required.
+
 ## [0.3.8](https://github.com/salmanfaris06/sikill/releases/tag/v0.3.8) · 2026-12-14
 
 - The terminal dashboard reuses search results as you type and opens long details one page at a time. Press `End` to see the last page and exact line count. No rescan or cache migration is required.

@@ -1,4 +1,5 @@
 import type { TextRenderable } from '@opentui/core';
+import { useRenderer } from '@opentui/react';
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { chartGap, overviewChart, sourcePanelWidth } from '../charts';
 import type { Activity } from '../model';
@@ -6,25 +7,26 @@ import type { Line } from '../view';
 import { Badge, Divider } from './termcn';
 import { colors, surfaces } from './theme';
 import { Lines, styledLines } from './lines';
+import { playReveal } from './reveal';
 
-function Chart({ lines, width, animate }: { lines: Line[]; width: number; animate: boolean }) {
+function Chart({ lines, width, start }: { lines: Line[]; width: number; start?: number }) {
+  const { clock } = useRenderer();
   const ref = useRef<TextRenderable>(null);
   useLayoutEffect(() => {
-    if (!animate) return;
-    const start = performance.now();
-    const timer = setInterval(() => {
-      const frame = Math.min(3, Math.floor((performance.now() - start) / 60));
-      if (frame === 3) clearInterval(timer);
-      if (ref.current) ref.current.content = styledLines(lines, width, frame);
-    }, 60);
-    return () => clearInterval(timer);
-  }, [lines, width, animate]);
-  return <text ref={ref} height={lines.length} width={width} wrapMode="none"
-    content={styledLines(lines, width, animate ? 0 : 3)} />;
+    const chart = ref.current!;
+    if (start === undefined) {
+      chart.content = styledLines(lines, width);
+      return;
+    }
+    return playReveal(clock, start, 256, frame => {
+      chart.content = styledLines(lines, width, frame);
+    });
+  }, [clock, lines, width, start]);
+  return <text ref={ref} height={lines.length} width={width} wrapMode="none" />;
 }
 
-export const Overview = memo(function Overview({ activity, summary, width, chartHeight, animate, roomy, wide }: {
-  activity: Activity; summary: Line[]; width: number; chartHeight: number; animate: boolean; roomy: boolean; wide: boolean;
+export const Overview = memo(function Overview({ activity, summary, width, chartHeight, chartStart, roomy, wide }: {
+  activity: Activity; summary: Line[]; width: number; chartHeight: number; chartStart?: number; roomy: boolean; wide: boolean;
 }) {
   const chart = useMemo(() => chartHeight ? overviewChart(activity, width, chartHeight, wide) : [],
     [activity, width, chartHeight, wide]);
@@ -45,7 +47,7 @@ export const Overview = memo(function Overview({ activity, summary, width, chart
           <Divider />
         </box>}
       </box>
-      <Chart lines={chart} width={width} animate={animate} />
+      <Chart lines={chart} width={width} start={chartStart} />
     </>}
   </box>;
 });
