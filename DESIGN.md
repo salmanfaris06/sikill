@@ -56,6 +56,8 @@ Use the [tab icons](src/dashboard.ts) in navigation. Brackets mark the active vi
 
 Navigation responds immediately. `Enter` opens the selected row or applies a filter. `Esc` cancels a pending search or picker and returns from details. Use the [shortcut table](README.md#keyboard-shortcuts) for the full key map.
 
+In long details, `1–18/…` means the first 18 lines are visible and the total is not yet known. Scroll to the bottom or press `End` to see the exact total. `Home` returns to the first page. Trends show the full day count from the start when scrolling is available.
+
 Distinguish no activity, no search matches and insufficient evidence. Name the next useful action. During a scan, show the requested scope. After a failure, `r` retries it; `Esc` can return to the previous report when one exists.
 
 `?` then `End` shows **Local agents · all history**. Keep these [scan-wide statuses](docs/metrics.md#agent-status) separate from filtered activity. Omit absent agents here; `--agents` lists them. Verify that `Esc` restores the selected row at both terminal sizes.

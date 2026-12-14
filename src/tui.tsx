@@ -5,7 +5,7 @@ import { createRoot, flushSync } from '@opentui/react';
 import type { ReactNode } from 'react';
 import type { Days, GetReport, Report } from './model';
 import { diagnostic } from './diagnostics';
-import { cell, clip, trend, wrap, type Line } from './view';
+import { cell, clip, detailDocument, trend, wrap, type Line, type LineDocument } from './view';
 import { masthead, overviewStatus, overviewSummary, section, shortcuts } from './chrome';
 import { Lines } from './ui/lines';
 import { listInsight } from './ui/insights';
@@ -14,7 +14,7 @@ import { Overview } from './ui/overview';
 import { Badge, Divider, Select, Table, Tabs } from './ui/termcn';
 import { colors, surfaces } from './ui/theme';
 import {
-  detailLines, displayNames, emptyMessage, helpLines, items, label, matches, order, overviewStats, sameItem, tabs, warningDetails,
+  detailLines, displayNames, emptyMessage, helpLines, items, label, order, overviewStats, sameItem, searchList, tabs, warningDetails,
   type DisplayNames, type Item, type OverviewStats, type Tab, type View,
 } from './dashboard';
 
@@ -70,7 +70,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
   let searching = false;
   let draft = '';
   let beforeSearch: Item | undefined;
-  let list: Item[] = [];
+  let search: (value: string) => Item[];
   let rows: Item[] = [];
   let selected = 0;
   let top = 0;
@@ -82,39 +82,15 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
   let acting = false;
   let page = 1;
   let limit = 0;
-  let document: Line[] = [];
+  let document: LineDocument = [];
   let documentWidth = 0;
   let motion = options.motion ?? true;
-  let timer: NodeJS.Timeout | undefined;
-  let frame = 3;
   let targetScope = '';
   let requestedDays: Days = days;
   let requestedProject: string | null = null;
-  let chartHeight = 0;
-
-  function stopAnimation() {
-    clearInterval(timer);
-    timer = undefined;
-    frame = 3;
-  }
-
-  function animate() {
-    stopAnimation();
-    if (chartHeight) {
-      frame = 0;
-      const start = performance.now();
-      timer = setInterval(() => {
-        frame = Math.min(3, Math.floor((performance.now() - start) / 60));
-        if (frame === 3) stopAnimation();
-        draw();
-      }, 60);
-    }
-  }
 
   function filter(name: string, previous?: Item) {
-    if (!report) return;
-    const needle = name.trim().toLowerCase();
-    rows = needle ? list.filter(item => matches(item, needle)) : list;
+    rows = search(name);
     const match = previous ? rows.findIndex(item => sameItem(item, previous)) : -1;
     selected = Math.max(0, match);
     if (match < 0) {
@@ -135,11 +111,10 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     return renderer.terminalWidth < 36 || renderer.terminalHeight < 11;
   }
 
-  function draw() {
+  function draw(animateChart = false) {
     if (renderer.isDestroyed) return;
     const width = renderer.terminalWidth - 2;
     const height = renderer.terminalHeight;
-    chartHeight = 0;
     if (tooSmall()) {
       const hint = searching ? 'Esc cancel search · need 36×11' : 'Resize to 36×11 · q quit';
       flushSync(() => root.render(<text fg={colors.warning} wrapMode="none">{clip(hint, Math.max(1, width))}</text>));
@@ -231,15 +206,16 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
         if (mode === 'help') document = helpLines(report, width, motion);
         else if (mode === 'warning') document = warningDetails(report.diagnostics[warningIndex], width, files[fileIndex]);
         else if (mode === 'trend' && canTrend) document = trend(current, width, report.activity.daily);
-        else document = detailLines(current, view, width);
+        else document = detailDocument(detailLines(current, view, width));
         documentWidth = width;
       }
       const title = mode === 'trend' ? (width < 56 ? '↗ Trend' : '↗ Trend · unique sessions per day') : '◇ Details';
       const inspecting = mode === 'warning' && files.length > 0;
       page = available - 3 - Number(roomy) - Number(inspecting);
+      document.ensure?.(position + page);
       limit = Math.max(0, document.length - page);
       position = Math.min(position, limit);
-      const range = limit ? `${position + 1}–${position + page}/${document.length}` : '';
+      const range = limit ? `${position + 1}–${position + page}/${document.length === Infinity ? '…' : document.length}` : '';
       const scroll = range ? [range, '↑↓ scroll'] : ['↑↓ scroll'];
       if (width >= (range ? range.length + 32 : 52)) scroll.push('PgUp/PgDn', 'Home/End');
       footer.push(shortcuts(...scroll));
@@ -292,6 +268,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       const insight = roomy && !activeQuery ? listInsight(view, current, width, report.activity) : null;
       if (insight) available -= 2;
       let summary: ReactNode;
+      let chartHeight = 0;
       const wideOverview = view === 'Overview' && !activeQuery && width >= 76;
       if (view === 'Impact' && !activeQuery) {
         const { tasks, observed, eligible } = report.coverage;
@@ -325,7 +302,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
           available -= chartHeight + chartChrome;
         }
         summary = <Overview activity={report.activity} summary={summaryLines} width={width}
-          chartHeight={chartHeight} frame={frame} roomy={roomy} wide={wideOverview} />;
+          chartHeight={chartHeight} animate={animateChart} roomy={roomy} wide={wideOverview} />;
       }
       page = Math.max(1, available);
       limit = Math.max(0, count - 1);
@@ -384,7 +361,6 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     requestedProject = nextProject;
     targetScope = `${periodLabel(nextDays)} · ${nextProject === null ? allProjects : names.project(nextProject)}`;
     const previous = report;
-    stopAnimation();
     draw();
     try {
       report = await getReport(nextDays, nextProject, refresh, lifetime.signal);
@@ -400,7 +376,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       names = displayNames(report);
       stats = overviewStats(report);
       summaryWidth = 0;
-      list = items(report, view, filtered, stats.unobserved);
+      search = searchList(items(report, view, filtered, stats.unobserved));
       filter(query, refresh ? rows[selected] : undefined);
       if (mode === 'warnings' || mode === 'locations' || mode === 'warning') {
         const group = previous?.diagnostics[mode === 'warnings' ? position : warningIndex];
@@ -416,13 +392,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
           else fileIndex = index;
         }
       }
-      documentWidth = 0;
-      if (motion && view === 'Overview' && !query && chartChanged(previous, report)) {
-        frame = 0;
-        draw();
-        animate();
-        return;
-      }
+      return draw(motion && mode === 'list' && view === 'Overview' && !query && chartChanged(previous, report));
     }
     draw();
   }
@@ -435,7 +405,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     if (next === 'list') document = [];
   }
 
-  renderer.on('resize', draw);
+  renderer.on('resize', () => draw());
   renderer.keyInput.on('keypress', key => {
     const { name } = key;
     if (tooSmall() && name !== (searching ? 'escape' : 'q')) return;
@@ -453,13 +423,11 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
     if (name === 'q') return renderer.destroy();
     if (name === 'm') {
       motion = !motion;
-      documentWidth = 0;
-      stopAnimation();
+      if (mode === 'help') documentWidth = 0;
       return draw();
     }
     if (loading || acting) return;
     notice = '';
-    stopAnimation();
     if (name === 'r') {
       if (mode === 'period' || mode === 'project') open('list');
       pending = error !== undefined ? load(true, requestedDays, requestedProject) : load(true, days, project);
@@ -526,7 +494,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       searching = true;
     } else if (name === 'f' && (view === 'Impact' || view === 'Pairs')) {
       filtered = !filtered;
-      list = items(report, view, filtered, stats.unobserved);
+      search = searchList(items(report, view, filtered, stats.unobserved));
       filter(query, rows[selected]);
     } else if (name === 'tab' || name === 'left' || name === 'right' || Object.hasOwn(tabs, name)) {
       if (name === 'tab') {
@@ -541,7 +509,7 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
       filtered = false;
       query = '';
       open('list');
-      list = items(report, view, filtered, stats.unobserved);
+      search = searchList(items(report, view, filtered, stats.unobserved));
       filter(query);
     } else return;
     draw();
@@ -551,7 +519,6 @@ export async function runTui(getReport: GetReport, options: { renderer?: CliRend
   try {
     await renderer.closed;
   } finally {
-    stopAnimation();
     lifetime.abort();
     await pending;
   }

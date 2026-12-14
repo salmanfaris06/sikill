@@ -1,13 +1,30 @@
-import { memo, useMemo } from 'react';
+import type { TextRenderable } from '@opentui/core';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { chartGap, overviewChart, sourcePanelWidth } from '../charts';
 import type { Activity } from '../model';
 import type { Line } from '../view';
 import { Badge, Divider } from './termcn';
 import { colors, surfaces } from './theme';
-import { Lines } from './lines';
+import { Lines, styledLines } from './lines';
 
-export const Overview = memo(function Overview({ activity, summary, width, chartHeight, frame, roomy, wide }: {
-  activity: Activity; summary: Line[]; width: number; chartHeight: number; frame: number; roomy: boolean; wide: boolean;
+function Chart({ lines, width, animate }: { lines: Line[]; width: number; animate: boolean }) {
+  const ref = useRef<TextRenderable>(null);
+  useLayoutEffect(() => {
+    if (!animate) return;
+    const start = performance.now();
+    const timer = setInterval(() => {
+      const frame = Math.min(3, Math.floor((performance.now() - start) / 60));
+      if (frame === 3) clearInterval(timer);
+      if (ref.current) ref.current.content = styledLines(lines, width, frame);
+    }, 60);
+    return () => clearInterval(timer);
+  }, [lines, width, animate]);
+  return <text ref={ref} height={lines.length} width={width} wrapMode="none"
+    content={styledLines(lines, width, animate ? 0 : 3)} />;
+}
+
+export const Overview = memo(function Overview({ activity, summary, width, chartHeight, animate, roomy, wide }: {
+  activity: Activity; summary: Line[]; width: number; chartHeight: number; animate: boolean; roomy: boolean; wide: boolean;
 }) {
   const chart = useMemo(() => chartHeight ? overviewChart(activity, width, chartHeight, wide) : [],
     [activity, width, chartHeight, wide]);
@@ -28,7 +45,7 @@ export const Overview = memo(function Overview({ activity, summary, width, chart
           <Divider />
         </box>}
       </box>
-      <Lines lines={chart} width={width} frame={frame} />
+      <Chart lines={chart} width={width} animate={animate} />
     </>}
   </box>;
 });

@@ -33,7 +33,7 @@ const impact: SkillImpact = {
 };
 
 function details(entry: Row) {
-  return impactDetails(entry, 140).map(line => line.text).join('\n');
+  return [...impactDetails(entry, 140)].map(line => line.text).join('\n');
 }
 
 test('empty outcomes and unavailable data do not imply a zero failure rate', () => {
@@ -88,7 +88,7 @@ test('Gather evidence explains the first gap for the selected skill only', () =>
   ];
   for (const width of [34, 78]) {
     for (const [data, comparisons, reason] of cases) {
-      const lines = impactDetails(measured(data, comparisons, exploratory), width);
+      const lines = [...impactDetails(measured(data, comparisons, exploratory), width)];
       const opening = lines.map(l => l.text).join(' ').split('Sources')[0].trim();
       expect(opening).toBe(`○ Gather evidence ${reason}`);
     }
@@ -113,7 +113,7 @@ test('Gather evidence uses the nearest exact sample without pooling, counting un
   for (const width of [34, 78]) {
     for (const [comparisons, project, a, b] of cases) {
       const similar: Comparison = { ...exact('ignore', 10, 10), match: 'similar' };
-      const lines = impactDetails(measured(impact, [similar, ...comparisons]), width);
+      const lines = [...impactDetails(measured(impact, [similar, ...comparisons]), width)];
       const text = lines.map(l => l.text).join(' ');
       const opening = text.split('Sources')[0];
       expect(opening).toContain(`○ Gather evidence Exact · Test results · ${project}`);
@@ -131,7 +131,7 @@ test('Gather evidence uses the nearest exact sample without pooling, counting un
       c.review = review;
       c.delta = review ? 20 : 10;
       const data: SkillImpact = { ...impact, recommendation: review ? 'review' : 'retain' };
-      const text = impactDetails(measured(data, [c]), width).map(l => l.text).join(' ');
+      const text = [...impactDetails(measured(data, [c]), width)].map(l => l.text).join(' ');
       expect(text).toContain(review ? '! Review' : 'Keep for now');
       expect(text).not.toMatch(/Gather evidence|Need 10 each/);
     }
@@ -183,7 +183,7 @@ test('Prioritize fixes opens with separate evidence for the same indicator in tw
   expect(text).toContain('Exact · Lint · other');
   expect(text).not.toContain('private-session');
   for (const width of [34, 78]) {
-    const lines = impactDetails(entry, width);
+    const lines = [...impactDetails(entry, width)];
     expect(lines.slice(0, 7).map(line => line.text).join(' ')).toContain('Exact · Test results');
     for (const line of lines) expect(Bun.stringWidth(line.text)).toBeLessThanOrEqual(width);
   }

@@ -9,10 +9,7 @@ function paint(value: string, tone: Tone, frame: number) {
 }
 
 // Batch the chart and scrollable documents instead of mounting one node per terminal cell.
-export const Lines = memo(function Lines({ lines, width, frame = 3 }: {
-  lines: Line[]; width: number; frame?: number;
-}) {
-  if (!lines.length) return null;
+export function styledLines(lines: Line[], width: number, frame = 3) {
   const chunks = [];
   for (const [index, line] of lines.entries()) {
     if (index) chunks.push(fg(colors.normal)('\n'));
@@ -28,5 +25,10 @@ export const Lines = memo(function Lines({ lines, width, frame = 3 }: {
       chunks.push(paint(value, span.tone ?? 'normal', frame));
     }
   }
-  return <text height={lines.length} width={width} wrapMode="none" content={new StyledText(chunks)} />;
+  return new StyledText(chunks);
+}
+
+export const Lines = memo(function Lines({ lines, width }: { lines: Line[]; width: number }) {
+  if (!lines.length) return null;
+  return <text height={lines.length} width={width} wrapMode="none" content={styledLines(lines, width)} />;
 });

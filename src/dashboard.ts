@@ -111,10 +111,31 @@ export function sameItem(a: Item, b: Item) {
   return 'refs' in b && 'skills' in b && title(a) === title(b);
 }
 
-export function matches(item: Item, needle: string) {
-  if (label(item).toLowerCase().includes(needle)) return true;
-  if ('project' in item && item.project.toLowerCase().includes(needle)) return true;
-  return 'skills' in item && item.skills.some(skill => skill.name.toLowerCase().includes(needle));
+// A new report, view or review filter replaces the list and its search index together.
+export function searchList(list: Item[]) {
+  const fields = new Map<Item, string[]>();
+  let previous = '';
+  let results = list;
+  return (value: string) => {
+    const needle = value.trim().toLowerCase();
+    if (needle === previous) return results;
+    const candidates = needle.startsWith(previous) ? results : list;
+    previous = needle;
+    results = needle ? candidates.filter(item => {
+      let values = fields.get(item);
+      if (!values) {
+        values = [label(item).toLowerCase()];
+        if ('id' in item) values.push(item.project.toLowerCase());
+        if ('skills' in item && !('refs' in item)) {
+          for (const skill of item.skills) values.push(skill.name.toLowerCase());
+        }
+        fields.set(item, values);
+      }
+      for (const field of values) if (field.includes(needle)) return true;
+      return false;
+    }) : list;
+    return results;
+  };
 }
 
 const pad = (number: number) => String(number).padStart(2, '0');
@@ -193,19 +214,20 @@ export function rowText(width: number, view: View, names: DisplayNames, item?: I
     view === 'Overview' ? width : tableWidth);
 }
 
-export function detailLines(item: Item, view: View, width: number): Line[] {
-  if (view === 'Impact' && 'daily' in item) return impactDetails(item, width);
+export function* detailLines(item: Item, view: View, width: number): Generator<Line> {
+  if (view === 'Impact' && 'daily' in item) return yield* impactDetails(item, width);
   if (!('date' in item || 'project' in item)) {
     const lines = details(item, view === 'Subagents', width);
     if ('skills' in item && item.evidence) {
+      const first = lines.next();
+      if (!first.done) yield first.value;
       const description = view === 'Combinations' ? 'Full set of skills loaded in one task.' : 'This pair also counts when the task includes other skills.';
-      const summary = combinationEvidence(item.evidence, width);
-      const scope = wrap(description, width).map(text => ({ text, tone: 'muted' as const }));
-      lines.splice(1, 0, ...scope, ...summary);
+      for (const text of wrap(description, width)) yield { text, tone: 'muted' };
+      yield* combinationEvidence(item.evidence, width);
     }
-    return lines;
+    return yield* lines;
   }
-  const { lines, add, section, stat, summary } = detailWriter(width);
+  const { flush, add, section, stat, summary } = detailWriter(width);
   if ('id' in item) {
     summary(`Loads: ${item.loads}`, 'Local time');
     add(`Project: ${item.project}`);
@@ -220,19 +242,23 @@ export function detailLines(item: Item, view: View, width: number): Line[] {
     const { read, command, autoload, unknown } = item.via;
     if (!item.loads) {
       add('No skill loads on this date.', 'muted');
-      return lines;
+      return yield* flush();
     }
     add(`Agent ${read} · User ${command} · Automatic ${autoload} · Unknown ${unknown}`, 'muted');
     const peak = Math.max(...item.hours);
     section(`Hourly loads · peak ${peak}`, 'Local time');
-    item.hours.forEach((value, hour) => {
+    for (const [hour, value] of item.hours.entries()) {
       const bar = value ? '█'.repeat(Math.max(1, Math.round(Math.min(60, width - 15) * value / peak))) : '';
       add(`${pad(hour)}:00  ${String(value).padStart(5)}  ${bar}`, value === peak ? 'command' : value ? 'read' : 'muted');
-    });
+      yield* flush();
+    }
   }
   section('Skills by load count', 'Loads');
-  for (const skill of item.skills) stat(`${skill.name} · ${source(skill)}`, String(skill.loads));
-  return lines;
+  yield* flush();
+  for (const skill of item.skills) {
+    stat(`${skill.name} · ${source(skill)}`, String(skill.loads));
+    yield* flush();
+  }
 }
 
 export function warningDetails(group: Report['diagnostics'][number], width: number, file?: LocalFile): Line[] {
