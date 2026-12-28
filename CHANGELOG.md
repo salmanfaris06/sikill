@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Removed the homepage logo mark while preserving agent icons and logo assets. Added GitHub CTAs beside both copy-command fields.
+- Redesigned the homepage around the logo. Footprints show how many sessions loaded each skill and which matched tasks failed.
 
 ## [0.4.0](https://github.com/salmanfaris06/sikill/releases/tag/v0.4.0) · 2026-12-14
 
