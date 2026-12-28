@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <!-- Hosts serve this page at the address that failed, at any depth. Change the base if the site leaves the domain root. -->
+  <base href="/" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffcf75" />
+  <meta name="robots" content="noindex" />
+  <link rel="preload" href="/node_modules/@fontsource/bowlby-one/files/bowlby-one-latin-400-normal.woff2" as="font"
+    type="font/woff2" crossorigin />
+  <link rel="preload" href="/node_modules/@fontsource-variable/karla/files/karla-latin-wght-normal.woff2" as="font"
+    type="font/woff2" crossorigin />
+  <link rel="preload" href="/src/foot.webp" as="image" type="image/webp" fetchpriority="high" />
+  <link rel="icon" href="/src/logo.png" type="image/png" />
+  <link rel="stylesheet" href="/src/styles.css" />
+  <link rel="stylesheet" href="/src/not-found.css" />
+  <title>Page not found · Sikill</title>
+</head>
+
+<body>
+  <div id="stage"></div>
+  <noscript>
+    <h1>That page got stepped on</h1>
+    <p>There is no page at this address. <a href="./">Go back to the homepage</a>.</p>
+  </noscript>
+  <script type="module" src="/src/404.jsx"></script>
+</body>
+
+</html>

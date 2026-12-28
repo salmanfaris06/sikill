@@ -22,6 +22,28 @@ The values live in [`web/src/sample.js`](../web/src/sample.js) and match the [te
 
 Select **Copy** at the top or bottom of the page, then paste `npx sikill@latest` into your terminal. If your browser blocks clipboard access, copy the selected command manually.
 
+## Page not found
+
+`bun run build` also writes `web/dist/404.html`. Configure your host to serve it with status 404 for unknown addresses. Many static hosts pick up that filename without configuration. The page loads its files from the domain root, so change `<base>` in [`web/404.html`](../web/404.html) if you publish under a subpath.
+
+The dev server answers unknown addresses with the homepage. Open `/404.html` to see this page.
+
+### Design decision: Stomp
+
+A giant 404 stands on the mint ground from the end of the homepage. After 550ms the foot drops and flattens the zero. Press the foot to repeat it. If you prefer reduced motion, the zero is already flat and the foot can't be pressed.
+
+- **Ways out:** The main button returns to the homepage. A second link opens a GitHub issue titled with the failed address, which visitors can edit before they submit it.
+- **Motion:** The drop takes 620ms and lands halfway through. A repeat takes 900ms, because the foot has to lift first.
+- **Cost:** The foot already appears twice on the homepage, and the page doesn't suggest the address you meant.
+
+We compared it with three other prototypes:
+
+| Direction | Idea | Trade-off |
+| --- | --- | --- |
+| Quiet | One sentence and a trail that stops | Easiest to forget |
+| Closest | Ranks 13 destinations by how closely they match the address | Adds a list of links to maintain |
+| Wander | Lost footprints follow the pointer to four exits | The most animation code, and little of it works on touch |
+
 ## Design decision: Footprint
 
 Footprint starts from the logo. "Sikil" is Javanese for foot, so a recorded load becomes a footprint and a failed task becomes a stumble.

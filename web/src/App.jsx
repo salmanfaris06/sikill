@@ -1,35 +1,13 @@
-import { useRef, useState } from 'react'
 import bowlbyLicense from '@fontsource/bowlby-one/LICENSE?url&inline'
 import karlaLicense from '@fontsource-variable/karla/LICENSE?url&inline'
-import { CommandField, Icon } from './Controls.jsx'
+import { CommandField } from './Controls.jsx'
+import Header from './Header.jsx'
 import Tracks from './Tracks.jsx'
 import Trail from './Trail.jsx'
 import Foot from './Foot.jsx'
 import { command, docs, repo } from './links.js'
 import { matched, unobserved } from './sample.js'
 import { useSeen } from './useSeen.js'
-
-function Header() {
-  const [open, setOpen] = useState(false)
-  const toggle = useRef(null)
-  return <header className="mast wrap" onBlur={e => {
-    if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
-  }} onKeyDown={e => {
-    if (open && e.key === 'Escape') {
-      setOpen(false)
-      toggle.current.focus()
-    }
-  }} onClickCapture={e => { if (open && e.target.closest('a')) setOpen(false) }}>
-    <a className="brand" href="#home" aria-label="Sikill home">Sikill</a>
-    <button type="button" ref={toggle} className="nav-toggle" aria-expanded={open} aria-controls="main-nav"
-      onClick={() => setOpen(!open)}>Menu <Icon name="chevron" size={14} /></button>
-    <nav className="navlinks" id="main-nav" aria-label="Main">
-      <a href="#tour">Tracks</a><a href="#outcomes">Outcomes</a><a href="#faq">FAQ</a>
-      <a href={`${docs}/index.md`}>Docs</a>
-    </nav>
-    <a className="btn" href={repo}><Icon name="github" />GitHub</a>
-  </header>
-}
 
 function Intro() {
   return <section className="hero wrap" aria-labelledby="intro-title">
