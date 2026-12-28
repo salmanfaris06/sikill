@@ -4,20 +4,24 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#080808" />
-  <link rel="preload" href="/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2" as="font"
+  <meta name="theme-color" content="#ffcf75" />
+  <link rel="preload" href="/node_modules/@fontsource/bowlby-one/files/bowlby-one-latin-400-normal.woff2" as="font"
     type="font/woff2" crossorigin />
+  <link rel="preload" href="/node_modules/@fontsource-variable/karla/files/karla-latin-wght-normal.woff2" as="font"
+    type="font/woff2" crossorigin />
+  <link rel="preload" href="/src/foot.webp" as="image" type="image/webp" fetchpriority="high" />
+  <link rel="icon" href="/src/logo.png" type="image/png" />
   <link rel="stylesheet" href="/src/styles.css" />
   <title>Sikill · Local skill analytics for coding agents</title>
   <meta name="description"
-    content="See which skills your coding agents loaded. Follow one skill through a sample report, then compare similar tasks in your own terminal." />
+    content="See which skills your coding agents loaded, which installed skills never did, and how similar tasks turned out with and without them." />
 </head>
 
 <body>
   <div id="stage"></div>
   <noscript>
-    <h1>Did your agent load that skill?</h1>
-    <p>Sikill reads your local coding history and compares task outcomes. Enable JavaScript for the guided example or <a
+    <h1>Which skills left a footprint?</h1>
+    <p>Sikill reads your local coding history and compares task outcomes. Enable JavaScript for the sample report or <a
         href="https://github.com/salmanfaris06/sikill#screenshots">view the terminal screenshots</a>.</p>
     <p>Run <code>npx sikill@latest</code> in your terminal to see your own report.</p>
   </noscript>

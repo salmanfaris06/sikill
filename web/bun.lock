@@ -5,8 +5,8 @@
     "": {
       "name": "sikill-web",
       "dependencies": {
-        "@fontsource-variable/inter": "5.3.1",
-        "@lobehub/icons-static-svg": "1.107.0",
+        "@fontsource-variable/karla": "6.0.0",
+        "@fontsource/bowlby-one": "6.0.0",
         "react": "19.3.1",
         "react-dom": "19.3.1",
       },
@@ -17,9 +17,9 @@
     },
   },
   "packages": {
-    "@fontsource-variable/inter": ["@fontsource-variable/inter@5.3.1", "", {}, "sha512-McJ04rv2/XRd98ijTMKdCTKTDn3DLEiKQ3ZwZ2/DZ+SZPLDVyBkmECYEOV322SwIljiiUzis+IZ6NxZ7+bUPQQ=="],
+    "@fontsource-variable/karla": ["@fontsource-variable/karla@6.0.0", "", {}, "sha512-+hJBmtY+ZUENIyzf0/F6FKSi/qSA5zKV6f1IN+T63RFPpdv4bQsg5u60RTnJdp2gFJb2RsRLV5HU6NUcACfKyw=="],
 
-    "@lobehub/icons-static-svg": ["@lobehub/icons-static-svg@1.107.0", "", {}, "sha512-eCcev8PGmtOMm67S/bzLHM/XH9XOMbdv5PW8h2gfpT7O81DbD+dz+91+I5P9YPS1HdLXViXFsHZH/jUBBvJNcA=="],
+    "@fontsource/bowlby-one": ["@fontsource/bowlby-one@6.0.0", "", {}, "sha512-b2YradOi35PuU6VoJPz9/eIT8M58xsAdjL5fAC3+ZCT6Tio87gTF8OXjyJiRwN+jx6zFAIgGOReM/bM/HEEKxA=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.161.0", "", {}, "sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg=="],
 

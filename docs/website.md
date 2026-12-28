@@ -14,16 +14,35 @@ Open the local URL that Vite prints. To build the site, run `bun run build` in `
 
 ## Explore the sample report
 
-Select **Sample report** to follow `tdd` through 30 days of synthetic sessions. **Sessions** shows when the skill loaded. **Companions** shows which other skills loaded alongside it. **Outcomes** compares similar tasks with and without the skill. Select a terminal screenshot to open it at full size.
+**Follow the tracks** ranks 14 skills from 30 days of synthetic sessions. One print stands for about ten sessions. Select a skill to see its sessions, loads, shared sessions and sessions with no known outcome. On a narrow screen, the details open under the selected row.
 
-Select **Copy** at the top of the page or just above the FAQ, then paste `npx sikill@latest` into your terminal. Each copy field has a GitHub button beside it. If your browser blocks clipboard access, copy the selected command manually.
+**See where a skill trips** compares failed test commands in 20 matched tasks with `tdd` and 20 without it. Each print is one task. A tripped print is a failure.
 
-The **Agents** list scrolls automatically. Use the pause button to stop it. If you prefer reduced motion, the page shows a static list instead.
+The values live in [`web/src/sample.js`](../web/src/sample.js) and match the [terminal screenshots](tui/). If you regenerate the screenshots from different data, update both.
 
-## Design decision: Field
+Select **Copy** at the top or bottom of the page, then paste `npx sikill@latest` into your terminal. If your browser blocks clipboard access, copy the selected command manually.
 
-Field follows one skill through the report. The page uses the dark [Vega theme by Faiz](https://github.com/julianromli/shadcn-vega-faiz) with Inter Regular for paragraphs and Inter Medium for headings and controls. The bright **Copy** button stands out against the neutral surfaces. The moonlit opening and sunset use muted colors and a fine halftone pattern. The pattern stays behind the text and terminal screenshots.
+## Design decision: Footprint
 
-Use the arrow keys to switch chapters when the chapter selector has focus.
+Footprint starts from the logo. "Sikil" is Javanese for foot, so a recorded load becomes a footprint and a failed task becomes a stumble.
 
-The previous Signal design and the Pulse prototype put two rankings first. Dusk offered a broader tour of the dashboard. Field gives up interactive rankings and shows the terminal farther down the page so visitors can follow one example from a recorded load to a comparison.
+- **Color:** The page is flat amber, white, ink and mint. Amber and mint come from the terminal's warning and read colors.
+- **Type:** Bowlby One sets headings and counts. Karla sets everything else.
+- **Line:** One 3px ink outline matches the weight of the logo drawing. The page uses no shadows or gradients. The scrollbar follows the same rule: an ink pill in an outlined amber gutter.
+- **Motion:** The foot falls, strikes its heel and slaps its toes down over 600ms. Each foot lands once, when it is on screen and its image has loaded. The matched-task prints walk in from left to right the first time you reach them. Menus and answers open without animation when you use the keyboard. If you prefer reduced motion, the feet fade in and the prints stay still.
+
+Footprint gives up the terminal screenshots on the page and links to them from the footer. The joke won't suit everyone.
+
+We compared it with the previous design and six other prototypes:
+
+| Direction | Idea | Why we passed |
+| --- | --- | --- |
+| Field (previous) | Follow one skill through three terminal screenshots | Never used the logo or the meaning of the name |
+| Console | A working copy of the terminal dashboard | Dense for newcomers, and every dashboard change would need a second implementation |
+| Broadsheet | One comparison told as a newspaper story | Asks visitors to read before they see the product |
+| Poster | One number per screen at full size | The longest page with the least detail |
+| Manual | A man page with a command builder and client search | Assumes visitors already want Sikill |
+| Trace | Scrolling reads one log line by line | The point only lands after scrolling |
+| Guess | Visitors guess a number before they see it | Asks for effort before it explains the product |
+
+Earlier rounds rejected Signal, Pulse and Dusk.
