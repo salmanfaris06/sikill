@@ -31,7 +31,7 @@ To align the published downloads without changing the application, submit a PR w
 
 ## Native builds
 
-The [Native builds workflow](../.github/workflows/native.yml) runs on pushes, pull requests and manual dispatches. Each build installs from the frozen lockfile and runs the type check, tests, build and [isolated smoke check](development.md#isolate-test-data) on the target architecture. The musl jobs run inside Alpine. The macOS jobs apply and verify an ad hoc signature. The build jobs have read-only repository access. The automatic npm dispatch reuses the verified build instead of recompiling.
+The [Native builds workflow](../.github/workflows/native.yml) runs on pull requests, manual dispatches and pushes to `main`. A push to `main` that changes only `web/` or `docs/` skips it. Pushing a branch without a pull request builds nothing. Each build installs from the frozen lockfile and runs the type check, tests, build and [isolated smoke check](development.md#isolate-test-data) on the target architecture. The musl jobs run inside Alpine. The macOS jobs apply and verify an ad hoc signature. The build jobs have read-only repository access. The automatic npm dispatch reuses the verified build instead of recompiling.
 
 For a local check, follow [Build from source](../README.md#build-from-source). Use a clean checkout for each target. When preparing a release:
 

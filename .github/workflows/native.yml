@@ -2,9 +2,10 @@ name: Native builds
 
 on:
   push:
-    # The release app triggers PR checks and an explicit tag dispatch instead.
-    branches-ignore: [automation/release]
-    tags-ignore: ['v*']
+    # Pull requests build their own branches. Release tags use an explicit dispatch.
+    branches: [main]
+    # CHANGELOG.md must still start a run because it can request a distribution patch.
+    paths-ignore: ['web/**', 'docs/**']
   pull_request:
   workflow_dispatch:
     inputs:
