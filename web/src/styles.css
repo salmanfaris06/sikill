@@ -496,8 +496,7 @@ noscript > * + * {
 .outcomes p {
   max-width: 62ch;
 }
-.outcomes ::selection,
-.end ::selection {
+.outcomes ::selection {
   background: var(--sun);
   color: var(--ink);
 }
@@ -622,34 +621,68 @@ noscript > * + * {
 
 /* Footer */
 .end {
-  padding-block: 32px calc(32px + env(safe-area-inset-bottom));
-  background: var(--ink);
-  color: var(--paper);
+  overflow: clip;
+  border-top: var(--outline);
+  /* The ground the name stands on. It also hides where the round S dips below the baseline. */
+  border-bottom: calc(12px + env(safe-area-inset-bottom)) solid var(--ink);
   font-size: 1rem;
 }
 .end .wrap {
   display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 0 32px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 32px clamp(32px, 6vw, 88px);
+  padding-top: clamp(40px, 5vw, 64px);
+}
+.end p {
+  max-width: 12ch;
+  font: 400 1.5rem/1.2 var(--display);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 .end nav {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: end;
-  gap: 0 24px;
+  display: grid;
+  margin-top: -8px;
 }
-.end nav:last-child {
-  grid-column: 2;
+.end nav:first-of-type {
+  grid-template-columns: auto auto;
+  column-gap: clamp(32px, 4vw, 56px);
 }
-.end a {
+.end nav a {
   display: flex;
   align-items: center;
   min-height: 44px;
+  font-weight: 700;
+  text-decoration: none;
+  text-decoration-thickness: 2px;
+}
+.name {
+  grid-column: 1 / -1;
+  margin-top: clamp(8px, 3vw, 48px);
+}
+.name svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  pointer-events: auto;
+}
+/* Sikil is drawn like the foot above it. The l that turns it into Sikill is solid ink. */
+.name path {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.name g:last-child path {
+  fill: var(--ink);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .navlinks a:hover {
+  .navlinks a:hover,
+  .end nav a:hover {
     text-decoration-line: underline;
   }
   .tracks button[aria-pressed='false']:hover {
@@ -681,6 +714,15 @@ noscript > * + * {
   .copy-action[data-copied='false'] .swap > svg:last-child,
   .copy-action[data-copied='true'] .swap > svg:first-child {
     scale: 0.3;
+  }
+
+  .name path {
+    transition: translate 200ms var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .name g:hover path {
+      translate: 0 -5%;
+    }
   }
 
   /* Pointer only. Keyboard users get the result at once. */
@@ -721,6 +763,12 @@ noscript > * + * {
   }
   .walks[data-seen='true'] .print {
     animation: step 240ms calc(var(--step) * 35ms) var(--ease-out) backwards;
+  }
+  .name[data-seen='false'] path {
+    opacity: 0;
+  }
+  .name[data-seen='true'] path {
+    animation: land 380ms calc(var(--letter) * 45ms) backwards;
   }
 }
 @media screen and (prefers-reduced-motion: reduce) {
@@ -773,6 +821,23 @@ noscript > * + * {
     opacity: 0;
   }
 }
+/* The letters land flat. The foot above them already bounces. */
+@keyframes land {
+  from {
+    transform: translateY(-22%);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  60% {
+    transform: translateY(0) scaleY(1);
+    opacity: 1;
+    animation-timing-function: ease-out;
+  }
+  76% {
+    transform: translateY(0) scaleY(0.965);
+    animation-timing-function: ease-in-out;
+  }
+}
 @keyframes appear {
   from {
     opacity: 0;
@@ -809,6 +874,14 @@ noscript > * + * {
   .track-inline dl div:first-child {
     border-top: 0;
   }
+  .end .wrap {
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+  }
+  .end p {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
 }
 @media (max-width: 960px) {
   .unobserved,
@@ -818,17 +891,6 @@ noscript > * + * {
   .stand {
     right: -6vw;
     width: 46vw;
-  }
-  .end .wrap {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .end nav {
-    column-gap: 18px;
-  }
-  .end nav,
-  .end nav:last-child {
-    grid-column: 1;
-    justify-content: start;
   }
 }
 @media (max-width: 740px) {
@@ -914,6 +976,15 @@ noscript > * + * {
   }
   .walks strong {
     display: block;
+  }
+  .end .wrap {
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+    row-gap: 24px;
+  }
+  .end nav:first-of-type {
+    justify-content: start;
+    column-gap: 14px;
   }
   .walks .trail {
     flex-wrap: wrap;
