@@ -51,7 +51,7 @@ Footprint starts from the logo. "Sikil" is Javanese for foot, so a recorded load
 - **Color:** The page is flat amber, white, ink and mint. Amber and mint come from the terminal's warning and read colors.
 - **Type:** Bowlby One sets headings and counts. Karla sets everything else.
 - **Line:** One 3px ink outline matches the weight of the logo drawing. The page uses no shadows or gradients. The scrollbar follows the same rule: an ink pill in an outlined amber gutter.
-- **Motion:** The foot falls, strikes its heel and slaps its toes down over 600ms. Each foot lands once, when it is on screen and its image has loaded. The matched-task prints walk in from left to right the first time you reach them. Menus and answers open without animation when you use the keyboard. If you prefer reduced motion, the feet fade in and the prints stay still.
+- **Motion:** The foot falls, strikes its heel and slaps its toes down over 600ms. Each foot lands once, when it is on screen and its image has loaded. The matched-task prints walk in from left to right the first time you reach them. Menus and answers open without animation when you use the keyboard. The letters in the footer drop onto the ground line once. If you prefer reduced motion, the feet fade in and the prints and letters stay still.
 
 Footprint gives up the terminal screenshots on the page and links to them from the footer. The joke won't suit everyone.
 
@@ -68,3 +68,21 @@ We compared it with the previous design and six other prototypes:
 | Guess | Visitors guess a number before they see it | Asks for effort before it explains the product |
 
 Earlier rounds rejected Signal, Pulse and Dusk.
+
+## Design decision: Footer wordmark
+
+The footer sets the name across the full page width, standing on a 12px ink ground line. "Sikil" is white with an ink outline, like the foot above it. The last "l" is solid ink. The links are the same nine as before.
+
+- **Outlines:** The letters are SVG paths taken from Bowlby One, so the 3px outline gets round joins and the size doesn't depend on font metrics. Edit them in [`web/src/Footer.jsx`](../web/src/Footer.jsx).
+- **Motion:** Each letter falls 22% of its height over 380ms, 45ms after the one before it. A letter lifts 5% under the pointer.
+- **Cost:** At 1440px wide the footer takes about 590px, up from 152px.
+
+We compared it with the previous footer and two other prototypes:
+
+| Direction | Idea | Why we passed |
+| --- | --- | --- |
+| Current (previous) | One ink strip with a sentence and nine links | The meaning of the name was easy to miss |
+| Index | Three ruled rows with a hint for each link | The flattest option, and about 1,150px tall on a phone |
+| Walk | Footprints walk to the link you point at | Needs a pointer, and repeats the prints in Outcomes |
+
+We also tried solid ink letters with an outlined last "l". It read as a missing glyph.

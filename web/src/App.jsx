@@ -1,10 +1,9 @@
-import bowlbyLicense from '@fontsource/bowlby-one/LICENSE?url&inline'
-import karlaLicense from '@fontsource-variable/karla/LICENSE?url&inline'
 import { CommandField } from './Controls.jsx'
 import Header from './Header.jsx'
 import Tracks from './Tracks.jsx'
 import Trail from './Trail.jsx'
 import Foot from './Foot.jsx'
+import Footer from './Footer.jsx'
 import { command, docs, repo } from './links.js'
 import { matched, unobserved } from './sample.js'
 import { useSeen } from './useSeen.js'
@@ -80,24 +79,6 @@ function Install() {
       <CommandField />
     </div>
   </section>
-}
-
-function Footer() {
-  return <footer className="end">
-    <div className="wrap">
-      <p>“Sikil” is Javanese for foot.</p>
-      <nav aria-label="Project">
-        <a href={`${repo}#screenshots`}>Terminal screenshots</a><a href={`${repo}#supported-agents`}>66 supported clients</a>
-        <a href={`${docs}/metrics.md`}>Counting rules</a><a href={`${repo}#privacy`}>Privacy</a>
-        <a href={`${repo}/releases`}>Releases</a><a href={`${repo}/issues`}>Issues</a>
-      </nav>
-      <nav aria-label="Licenses">
-        <a href={`${repo}/blob/main/LICENSE`}>MIT License</a>
-        <a href={bowlbyLicense} download="Bowlby-One-OFL.txt">Bowlby One font license</a>
-        <a href={karlaLicense} download="Karla-OFL.txt">Karla font license</a>
-      </nav>
-    </div>
-  </footer>
 }
 
 export default function App() {
