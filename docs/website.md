@@ -22,14 +22,38 @@ The values live in [`web/src/sample.js`](../web/src/sample.js) and match the [te
 
 Select **Copy** at the top or bottom of the page, then paste `npx sikill@latest` into your terminal. If your browser blocks clipboard access, copy the selected command manually.
 
+## Page not found
+
+`bun run build` also writes `web/dist/404.html`. Configure your host to serve it with status 404 for unknown addresses. Many static hosts pick up that filename without configuration. The page loads its files from the domain root, so change `<base>` in [`web/404.html`](../web/404.html) if you publish under a subpath.
+
+The dev server answers unknown addresses with the homepage. Open `/404.html` to see this page.
+
+### Design decision: Stomp
+
+A giant 404 stands on the mint ground from the end of the homepage. After 550ms the foot drops and flattens the zero. Press the foot to repeat it. If you prefer reduced motion, the zero is already flat and the foot can't be pressed.
+
+- **Ways out:** The main button returns to the homepage. A second link opens a GitHub issue titled with the failed address, which visitors can edit before they submit it.
+- **Motion:** The drop takes 620ms and lands halfway through. A repeat takes 900ms, because the foot has to lift first.
+- **Cost:** The foot already appears twice on the homepage, and the page doesn't suggest the address you meant.
+
+We compared it with three other prototypes:
+
+| Direction | Idea | Trade-off |
+| --- | --- | --- |
+| Quiet | One sentence and a trail that stops | Easiest to forget |
+| Closest | Ranks 13 destinations by how closely they match the address | Adds a list of links to maintain |
+| Wander | Lost footprints follow the pointer to four exits | The most animation code, and little of it works on touch |
+
 ## Design decision: Footprint
 
 Footprint starts from the logo. "Sikil" is Javanese for foot, so a recorded load becomes a footprint and a failed task becomes a stumble.
 
 - **Color:** The page is flat amber, white, ink and mint. Amber and mint come from the terminal's warning and read colors.
 - **Type:** Bowlby One sets headings and counts. Karla sets everything else.
+- **Leg:** The drawing has no top edge, because a closed line there made the foot look severed. The leg always rises out of its frame: the line under the header or the top of a section. On phones it runs up the right edge with the copy on its left. The 404 page puts the text below the foot instead. [`foot.webp`](../web/src/foot.webp) holds 2.6 widths of extra leg for tall screens. The logo and favicon use an outlined amber badge for the same reason.
 - **Line:** One 3px ink outline matches the weight of the logo drawing. The page uses no shadows or gradients. The scrollbar follows the same rule: an ink pill in an outlined amber gutter.
-- **Motion:** The foot falls, strikes its heel and slaps its toes down over 600ms. Each foot lands once, when it is on screen and its image has loaded. The matched-task prints walk in from left to right the first time you reach them. Menus and answers open without animation when you use the keyboard. If you prefer reduced motion, the feet fade in and the prints stay still.
+- **Header:** It stays at the top while you scroll, and linked sections start right under its line. `--mast` in [`styles.css`](../web/src/styles.css) holds its height, which shrinks on landscape phones.
+- **Motion:** The foot falls, strikes its heel and slaps its toes down over 600ms. Each foot lands once, when it is on screen and its image has loaded. The matched-task prints walk in from left to right the first time you reach them. Menus and answers open without animation when you use the keyboard. The letters in the footer drop onto the ground line once. If you prefer reduced motion, the feet fade in and the prints and letters stay still.
 
 Footprint gives up the terminal screenshots on the page and links to them from the footer. The joke won't suit everyone.
 
@@ -46,3 +70,21 @@ We compared it with the previous design and six other prototypes:
 | Guess | Visitors guess a number before they see it | Asks for effort before it explains the product |
 
 Earlier rounds rejected Signal, Pulse and Dusk.
+
+## Design decision: Footer wordmark
+
+The footer sets the name across the full page width, standing on a 12px ink ground line. "Sikil" is white with an ink outline, like the foot above it. The last "l" is solid ink. The links are the same nine as before.
+
+- **Outlines:** The letters are SVG paths taken from Bowlby One, so the 3px outline gets round joins and the size doesn't depend on font metrics. Edit them in [`web/src/Footer.jsx`](../web/src/Footer.jsx).
+- **Motion:** Each letter falls 22% of its height over 380ms, 45ms after the one before it. A letter lifts 5% under the pointer.
+- **Cost:** At 1440px wide the footer takes about 590px, up from 152px.
+
+We compared it with the previous footer and two other prototypes:
+
+| Direction | Idea | Why we passed |
+| --- | --- | --- |
+| Current (previous) | One ink strip with a sentence and nine links | The meaning of the name was easy to miss |
+| Index | Three ruled rows with a hint for each link | The flattest option, and about 1,150px tall on a phone |
+| Walk | Footprints walk to the link you point at | Needs a pointer, and repeats the prints in Outcomes |
+
+We also tried solid ink letters with an outlined last "l". It read as a missing glyph.

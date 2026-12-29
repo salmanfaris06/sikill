@@ -1,0 +1,230 @@
+/* One screen: the homepage header, then the mint ground from the closing section. */
+.lost {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.lost .mast {
+  flex: none;
+}
+.lost main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow: clip;
+  background: var(--mint);
+}
+/* The text stays above the foot. Presses between the links still reach it. */
+.lost-text {
+  position: relative;
+  z-index: 1;
+  padding-top: clamp(32px, 6vh, 64px);
+  pointer-events: none;
+}
+.lost-text :is(a, strong) {
+  pointer-events: auto;
+}
+.lost h1 {
+  max-width: 12.5ch;
+  font-size: clamp(2rem, 4vw, 3.6rem);
+}
+.lost p {
+  max-width: 34ch;
+  margin-block: 16px 24px;
+}
+.lost p strong {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.ways-out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  font-weight: 700;
+}
+.ways-out a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration-thickness: 2px;
+}
+.ways-out .btn {
+  min-height: 52px;
+  padding-inline: 20px;
+}
+
+/* 404. Everything scales with the font size: 30% of the row, less on short screens. */
+.digits-wrap {
+  container-type: inline-size;
+  /* Past 1200px tall, the row grows with the screen so the leg still reaches the header. */
+  width: min(max(1200px, 100dvh), 100% - 2 * var(--gutter));
+  margin-top: auto;
+}
+.stomper {
+  display: block;
+  width: 100%;
+  font-size: min(30cqi, 41dvh);
+}
+.stomper:disabled {
+  color: inherit;
+  cursor: default;
+}
+.stomper:focus-visible {
+  outline-offset: -6px;
+}
+.digits {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+}
+.digit {
+  width: auto;
+  height: 0.744em;
+  overflow: visible;
+  fill: currentColor;
+}
+.under {
+  position: relative;
+  display: grid;
+  justify-items: center;
+}
+.zero {
+  transform: scale(1.9, 0.12);
+  transform-origin: 50% 100%;
+}
+.under img {
+  position: absolute;
+  bottom: 0.03em;
+  left: 50%;
+  width: 1.867em;
+  max-width: none;
+  height: auto;
+  margin-inline-start: -0.933em;
+}
+
+/* The leg rises just right of center. The text keeps to its left. */
+@media (max-width: 960px) {
+  .lost-text > * {
+    max-width: calc(50% - 8px);
+  }
+}
+/* No room beside the leg: it comes down from the header, and the text follows the 404. */
+@media (max-width: 680px) {
+  .lost main {
+    flex-direction: column-reverse;
+  }
+  .lost-text {
+    padding-block: 32px calc(40px + env(safe-area-inset-bottom));
+  }
+  .lost-text > * {
+    max-width: none;
+  }
+  .digits-wrap {
+    display: flex;
+    flex: 1;
+    align-items: end;
+    width: 100%;
+    margin-top: 0;
+    padding-inline: 8px;
+  }
+  .stomper {
+    margin-top: 1.1em;
+    font-size: 30cqi;
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .digits[data-landed='false'] .zero {
+    transform: none;
+  }
+  .digits[data-landed='false'] img {
+    visibility: hidden;
+  }
+  /* First landing. The wait leaves time to read 404. */
+  .digits[data-landed='true'] img {
+    animation: drop 620ms 550ms backwards;
+  }
+  .digits[data-landed='true'] .zero {
+    animation: squash 620ms 550ms backwards;
+  }
+  .digits[data-landed='true'] .four {
+    animation: hop 620ms 550ms;
+  }
+  /* Pressed. The foot lifts, the zero springs up, and down it comes. */
+  .digits[data-again='true'] img {
+    animation: lift 900ms;
+  }
+  .digits[data-again='true'] .zero {
+    animation: pop 900ms;
+  }
+  .digits[data-again='true'] .four {
+    animation: hop 620ms 300ms;
+  }
+}
+.four:last-child {
+  --lean: 2deg;
+}
+@keyframes drop {
+  from {
+    transform: translateY(-100dvh);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  50% {
+    transform: none;
+  }
+}
+@keyframes squash {
+  from,
+  42% {
+    transform: none;
+    animation-timing-function: linear;
+  }
+  50% {
+    transform: scale(2, 0.08);
+    animation-timing-function: ease-out;
+  }
+}
+/* The fours jump when the foot lands and lean away from it. */
+@keyframes hop {
+  from,
+  50% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  68% {
+    transform: translateY(-9%) rotate(var(--lean, -2deg));
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.7);
+  }
+  88% {
+    transform: none;
+  }
+}
+@keyframes lift {
+  from {
+    transform: none;
+    animation-timing-function: var(--ease-out);
+  }
+  45% {
+    transform: translateY(-0.96em);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  68% {
+    transform: none;
+  }
+}
+@keyframes pop {
+  from {
+    transform: scale(1.9, 0.12);
+    animation-timing-function: var(--ease-out);
+  }
+  32%,
+  64% {
+    transform: none;
+    animation-timing-function: linear;
+  }
+  68% {
+    transform: scale(2, 0.08);
+    animation-timing-function: ease-out;
+  }
+}
