@@ -4,8 +4,19 @@ on:
   push:
     # Pull requests build their own branches. Release tags use an explicit dispatch.
     branches: [main]
+    # Skip files that never reach the application. Keep this list in step with the changes job.
     # CHANGELOG.md must still start a run because it can request a distribution patch.
-    paths-ignore: ['web/**', 'docs/**']
+    paths:
+      - '**'
+      - '!web/**'
+      - '!docs/**'
+      - '!plans/**'
+      - '!*.md'
+      - CHANGELOG.md
+      - '!logo.png'
+      - '!.gitignore'
+      - '!.github/**'
+      - .github/workflows/native.yml
   pull_request:
   workflow_dispatch:
     inputs:
@@ -26,14 +37,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      site_only: ${{ steps.files.outputs.site_only }}
+      skip_build: ${{ steps.files.outputs.skip_build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Find pull requests that change only the website or docs
+      - name: Find pull requests that leave the application alone
         id: files
         if: github.event_name == 'pull_request'
         shell: bash
@@ -42,15 +53,20 @@ jobs:
           # Without --no-renames, a file moved out of src/ would only show its new path.
           files=$(git diff --name-only --no-renames HEAD^1 HEAD)
           echo "$files"
-          others=$(sed -E '/^(web|docs)\//d' <<< "$files")
-          if [[ -n "$files" && -z "$others" ]]; then echo 'site_only=true' >> "$GITHUB_OUTPUT"; fi
+          # Anything not listed here builds, including new files.
+          app=$(sed -E '
+            /^(CHANGELOG\.md|\.github\/workflows\/native\.yml)$/b
+            /^(web|docs|plans|\.github)\//d
+            /^([^/]+\.md|logo\.png|\.gitignore)$/d
+          ' <<< "$files")
+          if [[ -n "$files" && -z "$app" ]]; then echo 'skip_build=true' >> "$GITHUB_OUTPUT"; fi
 
-  # Branch protection requires all seven names. For website and docs PRs they pass without a build.
+  # Branch protection requires all seven names. They pass without a build if the application is unchanged.
   native:
     needs: changes
     if: github.event_name != 'workflow_dispatch' || !inputs.source_run
     name: ${{ matrix.target }}
-    runs-on: ${{ needs.changes.outputs.site_only == 'true' && 'ubuntu-24.04' || matrix.runner }}
+    runs-on: ${{ needs.changes.outputs.skip_build == 'true' && 'ubuntu-24.04' || matrix.runner }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -64,24 +80,24 @@ jobs:
           - { target: macos-arm64, runner: macos-15 }
           - { target: windows-x64, runner: windows-2025 }
     steps:
-      - name: Skip the build for website and docs changes
-        if: needs.changes.outputs.site_only == 'true'
-        run: echo 'This pull request changes only web/ or docs/. There is no package to build.'
+      - name: Skip the build because the application is unchanged
+        if: needs.changes.outputs.skip_build == 'true'
+        run: echo 'This pull request changes no application files. There is no package to build.'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.changes.outputs.site_only != 'true'
+        if: needs.changes.outputs.skip_build != 'true'
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: needs.changes.outputs.site_only != 'true' && !endsWith(matrix.target, '-musl')
+        if: needs.changes.outputs.skip_build != 'true' && !endsWith(matrix.target, '-musl')
         with:
           bun-version: 1.4.4
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        if: needs.changes.outputs.site_only != 'true' && !endsWith(matrix.target, '-musl')
+        if: needs.changes.outputs.skip_build != 'true' && !endsWith(matrix.target, '-musl')
         with:
           node-version: 24
           package-manager-cache: false
       - name: Build and exercise the standalone executable
-        if: needs.changes.outputs.site_only != 'true'
+        if: needs.changes.outputs.skip_build != 'true'
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
@@ -108,7 +124,7 @@ jobs:
             bun run smoke:npm
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: needs.changes.outputs.site_only != 'true'
+        if: needs.changes.outputs.skip_build != 'true'
         with:
           name: npm-${{ matrix.target }}
           path: dist/npm/native-*.tgz
@@ -116,14 +132,14 @@ jobs:
           compression-level: 0
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: needs.changes.outputs.site_only != 'true' && matrix.target == 'linux-x64-gnu'
+        if: needs.changes.outputs.skip_build != 'true' && matrix.target == 'linux-x64-gnu'
         with:
           name: npm-launcher
           path: dist/npm/sikill.tgz
           if-no-files-found: error
           retention-days: 14
       - name: Archive executable and license notices
-        if: needs.changes.outputs.site_only != 'true'
+        if: needs.changes.outputs.skip_build != 'true'
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
@@ -142,7 +158,7 @@ jobs:
           echo "$digest"
           echo "${digest%% *}" > "$archive.sha256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: needs.changes.outputs.site_only != 'true'
+        if: needs.changes.outputs.skip_build != 'true'
         with:
           name: sikill-${{ matrix.target }}
           path: |
