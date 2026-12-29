@@ -12,6 +12,16 @@ bun run dev
 
 Open the local URL that Vite prints. To build the site, run `bun run build` in `web/`. Serve `web/dist/` over HTTP or run `bun run preview` from `web/` to check the build.
 
+Set `SITE_URL` to the public homepage address when you build for a host:
+
+```sh
+SITE_URL=https://example.com bun run build
+```
+
+In PowerShell, run `$env:SITE_URL = 'https://example.com'` before `bun run build`. The address goes into the canonical link, `sitemap.xml`, `robots.txt` and the [link preview](#design-decision-link-preview). Without it, the build prints a warning and leaves them out, and many platforms show the link without an image. A site under a subpath gets no `robots.txt`, because crawlers only read that file at the root of a domain.
+
+The build also writes the homepage content into `index.html`, so crawlers that skip JavaScript can read it. The browser then attaches React to that markup, so the first render in [`App.jsx`](../web/src/App.jsx) can't depend on the window, the date or random values. Both steps live in [`web/html.js`](../web/html.js).
+
 ## Explore the sample report
 
 **Follow the tracks** ranks 14 skills from 30 days of synthetic sessions. One print stands for about ten sessions. Select a skill to see its sessions, loads, shared sessions and sessions with no known outcome. On a narrow screen, the details open under the selected row.
@@ -88,3 +98,22 @@ We compared it with the previous footer and two other prototypes:
 | Walk | Footprints walk to the link you point at | Needs a pointer, and repeats the prints in Outcomes |
 
 We also tried solid ink letters with an outlined last "l". It read as a missing glyph.
+
+## Design decision: Link preview
+
+Shared links show the homepage question on amber, with the foot standing beside it. The picture is [`web/src/og.png`](../web/src/og.png), 1200 × 630 pixels. Its tags are in [`web/index.html`](../web/index.html).
+
+- **Text:** The question is 88px Bowlby One, broken by hand after “skills” and “a”. The name is 44px Bowlby One and the tagline is 32px Karla. All three start 64px from the left edge.
+- **Foot:** [`foot.webp`](../web/src/foot.webp) at 640px wide, 40px above the bottom edge. The heel runs 36px past the right edge and the leg leaves through the top.
+- **Size:** The question stays readable at 360px wide, the narrowest preview we tried.
+- **Cost:** It repeats the homepage hero. Apps that keep only the middle square cut the question.
+- **Updates:** The picture is a static export. Replace it if the question, colors or foot change. The build gives each version a new address, so platforms fetch it again when they next read the page.
+
+We compared it with four other prototypes:
+
+| Direction | Idea | Why we passed |
+| --- | --- | --- |
+| Leg | “Sikil” in letters, with the leg as the last “l” | Can read as “Sikil”, and small text has to explain the product |
+| Stumble | Failed tests in matched tasks, 8 with `tdd` and 2 without | Slow to read, and sample numbers can pass for a claim about `tdd` |
+| Terminal | The dashboard on amber | Hard to read at 360px, and every dashboard change would need a new picture |
+| Sole | One footprint made of skill names | Doesn’t say what Sikill does, and its white ground disappears in light feeds |

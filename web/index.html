@@ -12,19 +12,33 @@
   <link rel="preload" href="/src/foot.webp" as="image" type="image/webp" fetchpriority="high" />
   <link rel="icon" href="/src/logo.png" type="image/png" />
   <link rel="stylesheet" href="/src/styles.css" />
-  <title>Sikill · Local skill analytics for coding agents</title>
+  <title>Agent skill analytics for Claude Code and Codex - Sikill</title>
   <meta name="description"
-    content="See which skills your coding agents loaded, which installed skills never did, and how similar tasks turned out with and without them." />
+    content="See which agent skills Claude Code, Codex and other coding agents loaded, which installed skills never did, and how similar tasks turned out." />
+  <!-- Vite hashes the image. SITE_URL makes its address absolute, see html.js. -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Sikill" />
+  <meta property="og:title" content="Agent skill analytics for Claude Code and Codex - Sikill" />
+  <meta property="og:description"
+    content="Find installed skills your agents never loaded, and compare similar tasks with and without a skill. Your history stays on your computer." />
+  <meta property="og:image" content="/src/og.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt"
+    content="A giant bare foot stands beside the question “Which skills left a footprint?” Sikill, skill analytics for coding agents." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <!-- The build writes the page into this file. Without JavaScript, nothing would reveal these drawings. -->
+  <noscript>
+    <style>
+      .foot > * { visibility: visible !important; }
+      .walks .print, .name path { opacity: 1 !important; }
+    </style>
+  </noscript>
 </head>
 
 <body>
   <div id="stage"></div>
-  <noscript>
-    <h1>Which skills left a footprint?</h1>
-    <p>Sikill reads your local coding history and compares task outcomes. Enable JavaScript for the sample report or <a
-        href="https://github.com/salmanfaris06/sikill#screenshots">view the terminal screenshots</a>.</p>
-    <p>Run <code>npx sikill@latest</code> in your terminal to see your own report.</p>
-  </noscript>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 

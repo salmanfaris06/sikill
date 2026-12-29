@@ -12,7 +12,7 @@ function Intro() {
   return <section className="hero wrap" aria-labelledby="intro-title">
     <div>
       <h1 id="intro-title">Which skills left a footprint?</h1>
-      <p>Sikill walks through the coding history on your computer. It shows which skills your agents loaded and how those tasks turned out.</p>
+      <p>Sikill walks through the history that Claude Code, Codex and 64 other clients left on your computer. It shows which skills they loaded and how those tasks turned out.</p>
       <CommandField />
     </div>
     <Foot className="stomp" fetchPriority="high" />
@@ -53,6 +53,7 @@ function Outcomes() {
 
 const questions = [
   ['What counts as a load?', 'The log has to show that the skill’s instructions entered the conversation. Installing a skill, listing its folder or typing its name doesn’t count. A load doesn’t prove the agent followed the instructions.'],
+  ['Which coding agents does it read?', <>Claude Code, Codex CLI, Cursor, Copilot CLI, Gemini CLI, OpenCode and 60 other clients. Some only record token usage, so Sikill can find them but can’t show which skills they loaded. <a href={`${repo}#supported-agents`}>See every client and where its history lives</a>.</>],
   ['Where does my history go?', 'Nowhere. Sikill reads logs on your computer. Its local cache stores metrics and identifiers, not prompts, code, commands or tool output. Check project names, skill names and session IDs before you share a report.'],
   ['Why do loads and sessions differ?', 'If an agent loads a skill twice in one conversation, Sikill counts two loads and one session.'],
   ['Can it tell me whether a skill helped?', 'It compares similar tasks with and without the skill. Missing outcomes stay unknown. A difference is a reason to review those tasks. It doesn’t prove the skill caused it.'],
