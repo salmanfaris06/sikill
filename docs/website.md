@@ -50,7 +50,9 @@ Footprint starts from the logo. "Sikil" is Javanese for foot, so a recorded load
 
 - **Color:** The page is flat amber, white, ink and mint. Amber and mint come from the terminal's warning and read colors.
 - **Type:** Bowlby One sets headings and counts. Karla sets everything else.
+- **Leg:** The drawing has no top edge, because a closed line there made the foot look severed. The leg always rises out of its frame: the line under the header or the top of a section. On phones it runs up the right edge with the copy on its left. The 404 page puts the text below the foot instead. [`foot.webp`](../web/src/foot.webp) holds 2.6 widths of extra leg for tall screens. The logo and favicon use an outlined amber badge for the same reason.
 - **Line:** One 3px ink outline matches the weight of the logo drawing. The page uses no shadows or gradients. The scrollbar follows the same rule: an ink pill in an outlined amber gutter.
+- **Header:** It stays at the top while you scroll, and linked sections start right under its line. `--mast` in [`styles.css`](../web/src/styles.css) holds its height, which shrinks on landscape phones.
 - **Motion:** The foot falls, strikes its heel and slaps its toes down over 600ms. Each foot lands once, when it is on screen and its image has loaded. The matched-task prints walk in from left to right the first time you reach them. Menus and answers open without animation when you use the keyboard. The letters in the footer drop onto the ground line once. If you prefer reduced motion, the feet fade in and the prints and letters stay still.
 
 Footprint gives up the terminal screenshots on the page and links to them from the footer. The joke won't suit everyone.

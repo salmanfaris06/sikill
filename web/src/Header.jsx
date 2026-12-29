@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from './Controls.jsx'
 import { docs, repo } from './links.js'
 
@@ -6,7 +6,15 @@ import { docs, repo } from './links.js'
 export default function Header({ home = '' }) {
   const [open, setOpen] = useState(false)
   const toggle = useRef(null)
-  return <header className="mast wrap" onBlur={e => {
+  const mast = useRef(null)
+  // iOS Safari doesn't focus a tapped button, so a tap elsewhere never blurs the header.
+  useEffect(() => {
+    if (!open) return
+    const close = e => { if (!mast.current.contains(e.target)) setOpen(false) }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [open])
+  return <header ref={mast} className="mast" onBlur={e => {
     if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
   }} onKeyDown={e => {
     if (open && e.key === 'Escape') {

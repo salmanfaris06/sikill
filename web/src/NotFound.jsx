@@ -41,7 +41,7 @@ function Stomp() {
       <Four />
       <span className="under">
         <Zero />
-        <img src={foot} width="1000" height="865" alt="" fetchPriority="high" onLoad={settle} onError={settle} />
+        <img src={foot} width="1000" height="3464" alt="" fetchPriority="high" onLoad={settle} onError={settle} />
       </span>
       <Four />
     </span>

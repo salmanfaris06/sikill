@@ -39,7 +39,9 @@
   color-scheme: light;
   color: var(--ink);
   background: var(--sun);
-  scroll-padding-block: 24px;
+  /* The sticky header, with its line. */
+  --mast: calc(5rem + env(safe-area-inset-top));
+  scroll-padding-block: calc(var(--mast) + 12px) 24px;
   -webkit-text-size-adjust: 100%;
 }
 /* Page scrollbar: an ink pill in an outlined amber gutter. Touch and forced colors keep the native one. */
@@ -172,6 +174,10 @@ svg {
 .btn:focus-visible {
   outline-color: var(--ink);
 }
+/* A linked section starts right under the header. */
+section[id] {
+  scroll-margin-top: -12px;
+}
 main:focus {
   outline: none;
 }
@@ -194,7 +200,7 @@ noscript > * + * {
 .skip {
   position: absolute;
   inset: 8px auto auto 8px;
-  z-index: 2;
+  z-index: 3;
   padding: 12px 16px;
   background: var(--paper);
 }
@@ -203,16 +209,25 @@ noscript > * + * {
   pointer-events: none;
 }
 
-/* Header */
+/* Header. It stays on top of the page, and the leg passes behind its line. */
 .mast {
-  position: relative;
-  z-index: 1;
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 12px 28px;
-  padding-block: calc(16px + env(safe-area-inset-top)) 16px;
+  height: var(--mast);
+  padding-block: env(safe-area-inset-top) 0;
+  padding-inline: max(var(--gutter), (100% - 1200px) / 2);
+  border-bottom: var(--outline);
+  background: var(--sun);
   font-size: 1rem;
   font-weight: 700;
+}
+/* Cancels the scroll padding, so focusing a header link never moves the page. */
+.mast :is(a, button) {
+  scroll-margin-block: calc(-1 * var(--mast) - 12px) 0;
 }
 .brand {
   display: flex;
@@ -324,6 +339,7 @@ noscript > * + * {
   align-items: center;
   gap: 24px;
   padding-top: 40px;
+  overflow-y: clip;
 }
 .hero > :first-child {
   padding-bottom: 72px;
@@ -334,7 +350,8 @@ noscript > * + * {
   font-size: 1.25rem;
 }
 
-/* Foot. It pivots on the heel, and so does its shadow. */
+/* Foot. It pivots on the heel, and so does its shadow.
+   The leg has no drawn end, so its top must always leave the frame. The drawing holds 2.6 widths of extra leg. */
 .foot {
   isolation: isolate;
   pointer-events: none;
@@ -346,6 +363,8 @@ noscript > * + * {
   position: relative;
   width: 100%;
   height: auto;
+  /* The extra leg rises out of the box and takes no room. */
+  margin-top: -260%;
   transform-origin: 82% 100%;
 }
 .ground {
@@ -437,7 +456,7 @@ noscript > * + * {
 }
 .track-card {
   position: sticky;
-  top: 24px;
+  top: calc(var(--mast) + 24px);
   padding: 24px;
   border: var(--outline);
   border-radius: var(--radius-card);
@@ -900,16 +919,37 @@ noscript > * + * {
   .hero > :first-child {
     padding-bottom: 32px;
   }
+  /* The leg runs up the right edge and the copy keeps to its left. The shin sits 58% across the drawing. */
+  .hero,
+  .install {
+    --foot: min(107vw, 580px);
+    --leg: 22vw;
+    --clear: calc(var(--leg) - var(--gutter) + 12px);
+  }
+  .hero h1 {
+    font-size: min(9.4vw, 3.6rem);
+  }
+  .hero > :first-child {
+    position: relative;
+    z-index: 1;
+    padding-bottom: 0;
+  }
+  .hero :is(h1, p),
+  .install :is(h2, p) {
+    margin-inline-end: var(--clear);
+  }
+  /* The copy ends beside the ankle, above the toes. */
   .stomp {
-    width: min(560px, 100%);
-    margin-inline: auto -8vw;
+    width: var(--foot);
+    margin-block-start: calc(-0.3 * var(--foot));
+    margin-inline: calc(100% + var(--gutter) - var(--leg) - 0.58 * var(--foot)) 0;
   }
   .install .wrap {
-    padding-block: 56px calc(min(346px, 76vw) + 32px);
+    padding-block: 56px calc(0.6 * var(--foot));
   }
   .stand {
-    right: -5vw;
-    width: min(400px, 88vw);
+    right: calc(var(--leg) - 0.42 * var(--foot));
+    width: var(--foot);
   }
 }
 @media (max-width: 680px) {
@@ -921,7 +961,7 @@ noscript > * + * {
   }
   .navlinks {
     position: absolute;
-    inset: calc(100% - 8px) 0 auto;
+    inset: calc(100% - 8px) var(--gutter) auto;
     display: grid;
     padding: 8px;
     border: var(--outline);
@@ -949,7 +989,7 @@ noscript > * + * {
     }
   }
   .hero {
-    padding-top: 16px;
+    padding-top: 28px;
   }
   .hero p {
     font-size: 1.125rem;
@@ -993,6 +1033,12 @@ noscript > * + * {
   }
   .walks .print {
     width: 7.6%;
+  }
+}
+/* Landscape phones: keep the header out of the way. */
+@media (max-height: 480px) {
+  :root {
+    --mast: calc(3.5rem + env(safe-area-inset-top));
   }
 }
 @media (max-width: 380px) {
